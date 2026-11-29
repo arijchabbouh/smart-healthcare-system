@@ -37,12 +37,6 @@ STATUT_SUIVANT = {"OUVERTE": "PRISE_EN_CHARGE", "PRISE_EN_CHARGE": "CLOTUREE"}
 
 
 @strawberry.enum
-class SourceFiche(Enum):
-    CAPTEUR = "CAPTEUR"
-    SIMULATION = "SIMULATION"
-
-
-@strawberry.enum
 class Regroupement(Enum):
     MOIS = "MOIS"
     TYPE = "TYPE"
@@ -175,7 +169,7 @@ class FicheUrgence:
     antecedents: list[str]
     intervention: str
     details_intervention: str
-    source: SourceFiche
+    simulation: bool
     statut: StatutFiche
     cree_le: datetime
 
@@ -185,8 +179,7 @@ class FicheUrgence:
 
 
 def fiche_depuis(f: dict) -> FicheUrgence:
-    return FicheUrgence(**{**f, "statut": StatutFiche(f["statut"]),
-                           "source": SourceFiche(f["source"])})
+    return FicheUrgence(**{**f, "statut": StatutFiche(f["statut"])})
 
 
 @strawberry.input
@@ -202,7 +195,7 @@ class FicheUrgenceInput:
     antecedents: list[str] = strawberry.field(default_factory=list)
     intervention: str
     details_intervention: str = ""
-    source: SourceFiche = SourceFiche.CAPTEUR
+    simulation: bool = False
 
 
 @strawberry.input
@@ -260,11 +253,12 @@ class Query:
         par_risque: dict[str, int] = defaultdict(int)
         for d in data.DOSSIERS.values():
             par_risque[d["risque"]] += 1
+        reelles = [f for f in data.FICHES.values() if not f["simulation"]]
         return Statistiques(
             nombre_patients=len(data.DOSSIERS),
             patients_par_risque=[Agregat(cle=k, nombre=v, cout_total=0) for k, v in par_risque.items()],
-            fiches_ouvertes=sum(f["statut"] == "OUVERTE" for f in data.FICHES.values()),
-            fiches_total=len(data.FICHES))
+            fiches_ouvertes=sum(f["statut"] == "OUVERTE" for f in reelles),
+            fiches_total=len(reelles))
 
 
 # ---------- Mutations ----------
@@ -276,13 +270,13 @@ class Mutation:
             raise ValueError(f"Patient {fiche.patient_id} inconnu")
         nouvel_id = max(data.FICHES, default=0) + 1
         enregistrement = {**strawberry.asdict(fiche), "id": nouvel_id, "statut": "OUVERTE",
-                          "source": fiche.source.value,
                           "cree_le": datetime.now(timezone.utc)}
         data.FICHES[nouvel_id] = enregistrement
-        # l'urgence entre aussi dans l'historique de soins du patient
-        data.SOINS.append({"patient_id": fiche.patient_id, "date": date.today(), "type": "URGENCE",
-                           "description": f"{fiche.alerte_message} → {fiche.intervention}",
-                           "cout": 0.0})
+        # l'urgence entre aussi dans l'historique de soins du patient, sauf une simulation
+        if not fiche.simulation:
+            data.SOINS.append({"patient_id": fiche.patient_id, "date": date.today(),
+                               "type": "URGENCE", "cout": 0.0,
+                               "description": f"{fiche.alerte_message} → {fiche.intervention}"})
         return fiche_depuis(enregistrement)
 
     @strawberry.mutation(description="OUVERTE → PRISE_EN_CHARGE → CLOTUREE")

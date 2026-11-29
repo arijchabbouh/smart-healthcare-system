@@ -1,3 +1,6 @@
+import pytest
+
+
 def premier_creneau_libre(client, specialite="cardiologie"):
     return client.get("/creneaux", params={"specialite": specialite}).json()[0]["id"]
 
@@ -140,3 +143,25 @@ def test_id_de_medecin_jamais_reutilise(client):
     assert ajouter_medecin(client, "urgences") == "M05"
     assert client.delete("/medecins/M05").status_code == 204
     assert ajouter_medecin(client, "urgences") == "M06"
+
+
+# ---------- Simulations isolées ----------
+@pytest.mark.parametrize("type_urgence", ["AMBULANCE", "CONSULTATION_URGENTE"])
+def test_simulation_ne_declenche_rien_de_reel(client, type_urgence):
+    creneaux = client.get("/creneaux").json()
+    r = client.post("/urgences", json={"patient_id": "P001", "type": type_urgence,
+                                       "motif": "Exercice", "simulation": True})
+    assert r.status_code == 201
+    urgence = r.json()
+    assert urgence["simulation"] is True and urgence["rendez_vous_id"] is None
+    assert urgence["details"] == "SIMULATION : aucune intervention réelle"
+    assert client.get("/creneaux").json() == creneaux  # aucun créneau pris
+    assert client.get("/rendez-vous").json() == []
+
+
+def test_urgences_reelles_sans_les_simulations(client):
+    for simulation in (True, False):
+        client.post("/urgences", json={"patient_id": "P001", "type": "AMBULANCE",
+                                       "motif": "Tachycardie", "simulation": simulation})
+    assert [u["simulation"] for u in client.get("/urgences").json()] == [False]
+    assert [u["simulation"] for u in client.get("/urgences?simulation=true").json()] == [True]

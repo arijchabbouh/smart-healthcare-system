@@ -12,11 +12,16 @@ router = APIRouter(prefix="/urgences", tags=["Urgences"])
 
 @router.post("", response_model=Urgence, status_code=status.HTTP_201_CREATED)
 def declencher_urgence(demande: UrgenceCreate):
-    """Appelé par l'orchestrateur : envoie une ambulance ou réserve une consultation urgente."""
+    """Appelé par l'orchestrateur : envoie une ambulance ou réserve une consultation urgente.
+
+    Simulation : l'urgence est enregistrée, mais rien de réel n'est déclenché.
+    """
     patient = get_patient_or_404(demande.patient_id)
     rendez_vous_id = None
 
-    if demande.type == TypeUrgence.AMBULANCE:
+    if demande.simulation:
+        details = "SIMULATION : aucune intervention réelle"
+    elif demande.type == TypeUrgence.AMBULANCE:
         details = f"Ambulance SAMU dépêchée à l'adresse du patient ({patient.adresse})"
     else:
         libres = sorted((c for c in data.CRENEAUX.values()
@@ -40,9 +45,10 @@ def declencher_urgence(demande: UrgenceCreate):
 
 
 @router.get("", response_model=list[Urgence])
-def lister_urgences():
-    """Les urgences, de la plus récente à la plus ancienne."""
-    return sorted(data.URGENCES.values(), key=lambda u: u.cree_le, reverse=True)
+def lister_urgences(simulation: bool = False):
+    """Les urgences réelles (ou les simulations), de la plus récente à la plus ancienne."""
+    urgences = [u for u in data.URGENCES.values() if u.simulation == simulation]
+    return sorted(urgences, key=lambda u: u.cree_le, reverse=True)
 
 
 @router.get("/{urgence_id}", response_model=Urgence)

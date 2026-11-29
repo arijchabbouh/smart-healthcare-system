@@ -43,9 +43,10 @@ def verifier_droits(patient_id: str, lie_apci: bool) -> dict:
 
 
 # ---------- REST ----------
-def declencher_urgence(patient_id: str, type_urgence: str, motif: str) -> dict:
+def declencher_urgence(patient_id: str, type_urgence: str, motif: str, simulation: bool) -> dict:
     r = httpx.post(f"{REST_URL}/urgences", timeout=DELAI,
-                   json={"patient_id": patient_id, "type": type_urgence, "motif": motif})
+                   json={"patient_id": patient_id, "type": type_urgence, "motif": motif,
+                         "simulation": simulation})
     r.raise_for_status()
     return r.json()
 

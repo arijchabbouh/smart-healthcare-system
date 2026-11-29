@@ -91,7 +91,10 @@ async def _lire_liste(service: str, chemin: str) -> list | None:
 @app.get("/api/admin/statistiques", tags=["Administration"],
          dependencies=[Depends(administrateur)])
 async def statistiques_admin() -> dict[str, int | None]:
-    """La gateway agrège elle-même : l'admin ne reçoit que des nombres (null = service arrêté)."""
+    """La gateway agrège elle-même : l'admin ne reçoit que des nombres (null = service arrêté).
+
+    Les simulations ne sont pas comptées.
+    """
     medecins, creneaux, rdvs, workflows = await asyncio.gather(
         _lire_liste("rest-portail", "/medecins"), _lire_liste("rest-portail", "/creneaux"),
         _lire_liste("rest-portail", "/rendez-vous"), _lire_liste("orchestrateur", "/workflows"))
@@ -100,8 +103,9 @@ async def statistiques_admin() -> dict[str, int | None]:
         return None if elements is None else len(elements)
 
     confirmes = None if rdvs is None else [r for r in rdvs if r.get("statut") == "CONFIRME"]
+    reels = None if workflows is None else [w for w in workflows if w.get("source") != "SIMULATION"]
     return {"medecins": nombre(medecins), "creneaux_libres": nombre(creneaux),
-            "rendez_vous_confirmes": nombre(confirmes), "workflows_urgence": nombre(workflows)}
+            "rendez_vous_confirmes": nombre(confirmes), "workflows_urgence": nombre(reels)}
 
 
 # ---------- REST : patients, médecins, admin ----------

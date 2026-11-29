@@ -183,7 +183,8 @@ def test_graphql_en_panne_intervention_reste_ouverte(client, services):
     assert len(services.urgences) == 1
 
 
-def test_source_transmise_a_la_fiche(client, services):
+def test_simulation_transmise_au_rest_et_a_la_fiche(client, services):
     alerte_capteur()
     simuler(client)
-    assert [f["source"] for f in services.fiches] == ["CAPTEUR", "SIMULATION"]
+    assert services.simulations == [False, True]
+    assert [f["simulation"] for f in services.fiches] == [False, True]

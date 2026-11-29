@@ -41,7 +41,7 @@ type FicheUrgence {
   antecedents: [String!]!
   intervention: String!
   detailsIntervention: String!
-  source: SourceFiche!
+  simulation: Boolean!
   statut: StatutFiche!
   creeLe: DateTime!
   patient: Patient
@@ -59,7 +59,7 @@ input FicheUrgenceInput {
   antecedents: [String!]! = []
   intervention: String!
   detailsIntervention: String! = ""
-  source: SourceFiche! = CAPTEUR
+  simulation: Boolean! = false
 }
 
 input FiltrePatients {
@@ -135,11 +135,6 @@ type Soin {
   type: TypeSoin!
   description: String!
   cout: Float!
-}
-
-enum SourceFiche {
-  CAPTEUR
-  SIMULATION
 }
 
 type Statistiques {

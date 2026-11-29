@@ -104,11 +104,12 @@ def executer_etape(wf: Workflow, protocole: str, operation: str, fonction, *args
 def executer_workflow(patient_id: str, type_alerte: str, valeur: float, message: str,
                       source: str) -> Workflow:
     debut = time.perf_counter()
+    simulation = source == "SIMULATION"
     wf = Workflow(id=data.nouvel_id(), source=source, patient_id=patient_id,
                   alerte_type=type_alerte, alerte_message=message, valeur=valeur,
                   debut=datetime.now(timezone.utc), intervention=choisir_intervention(type_alerte))
     # Le workflow est visible tout de suite dans GET /workflows (statut EN_COURS)
-    if source == "SIMULATION":
+    if simulation:
         data.WORKFLOWS[wf.id] = wf  # les simulations (formation) restent indépendantes
     else:
         liberer_si_cloturee(wf)
@@ -125,7 +126,7 @@ def executer_workflow(patient_id: str, type_alerte: str, valeur: float, message:
 
     # 2. REST : l'intervention d'abord, sans attendre la CNAM
     urgence, etape = executer_etape(wf, "REST", "POST /urgences", clients.declencher_urgence,
-                                    patient_id, wf.intervention, message)
+                                    patient_id, wf.intervention, message, simulation)
     if urgence is not None:
         etape.detail = urgence["details"]
     else:
@@ -159,7 +160,7 @@ def executer_workflow(patient_id: str, type_alerte: str, valeur: float, message:
              "alerteMessage": message, "valeurMesuree": valeur, "droitsOuverts": droits_ouverts,
              "priseEnCharge": prise_en_charge, "tauxPriseEnCharge": taux,
              "antecedents": antecedents, "intervention": wf.intervention,
-             "detailsIntervention": details_intervention, "source": source}
+             "detailsIntervention": details_intervention, "simulation": simulation}
     resultat, etape = executer_etape(wf, "GraphQL", "creerFicheUrgence", clients.creer_fiche, fiche)
     if resultat is not None:
         wf.fiche_id = resultat["id"]

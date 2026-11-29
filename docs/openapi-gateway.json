@@ -98,7 +98,7 @@
           "Administration"
         ],
         "summary": "Statistiques Admin",
-        "description": "La gateway agrège elle-même : l'admin ne reçoit que des nombres (null = service arrêté).",
+        "description": "La gateway agrège elle-même : l'admin ne reçoit que des nombres (null = service arrêté).\n\nLes simulations ne sont pas comptées.",
         "operationId": "statistiques_admin_api_admin_statistiques_get",
         "responses": {
           "200": {

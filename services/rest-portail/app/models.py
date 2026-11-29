@@ -101,6 +101,7 @@ class UrgenceBase(BaseModel):
     patient_id: str
     type: TypeUrgence
     motif: str = Field(min_length=3)
+    simulation: bool = False  # exercice : aucun créneau réservé, aucune ambulance
 
 
 class UrgenceCreate(UrgenceBase):

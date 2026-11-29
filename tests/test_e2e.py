@@ -106,7 +106,7 @@ def test_workflow_complet_droits_expires(api, medecin):
         {{ ficheUrgence(id: {wf['fiche_id']}) {{ workflowId priseEnCharge droitsOuverts }} }}"""}).json()
     assert fiche["data"]["ficheUrgence"]["workflowId"] == wf["id"]
     assert fiche["data"]["ficheUrgence"]["priseEnCharge"].startswith("À régulariser")
-    urgences = api.get("/api/rest/urgences", headers=medecin).json()
+    urgences = api.get("/api/rest/urgences?simulation=true", headers=medecin).json()
     assert any(u["patient_id"] == "P005" and u["type"] == "AMBULANCE" for u in urgences)
 
 
@@ -146,10 +146,10 @@ def test_admin_ajoute_et_retire_un_medecin(api, medecin):
 
 
 def test_patient_ne_peut_pas_annuler_un_rdv_d_urgence(api, patient, medecin):
-    wf = api.post("/api/orchestrateur/workflows/simuler", headers=medecin,
-                  json={"patient_id": "P001", "type_alerte": "HYPERTENSION", "valeur": 195}).json()
-    assert wf["intervention"] == "CONSULTATION_URGENTE" and wf["statut"] == "TERMINE"
-    rdv = api.get("/api/rest/rendez-vous", headers=patient).json()[-1]
+    urgence = api.post("/api/rest/urgences", headers=medecin,  # une vraie : une simulation ne réserve rien
+                       json={"patient_id": "P001", "type": "CONSULTATION_URGENTE",
+                             "motif": "HYPERTENSION e2e"}).json()
+    rdv = api.get(f"/api/rest/rendez-vous/{urgence['rendez_vous_id']}", headers=patient).json()
     assert rdv["urgence"] is True
     chemin = f"/api/rest/rendez-vous/{rdv['id']}"
     assert api.delete(chemin, headers=patient).status_code == 403
@@ -175,10 +175,34 @@ def test_suivi_d_une_fiche_de_simulation(api, medecin):
     def gql(requete):
         return api.post("/api/graphql", headers=medecin, json={"query": requete}).json()
 
-    fiche = gql(f"{{ ficheUrgence(id: {wf['fiche_id']}) {{ source statut }} }}")["data"]["ficheUrgence"]
-    assert fiche == {"source": "SIMULATION", "statut": "OUVERTE"}
+    fiche = gql(f"{{ ficheUrgence(id: {wf['fiche_id']}) {{ simulation statut }} }}")["data"]["ficheUrgence"]
+    assert fiche == {"simulation": True, "statut": "OUVERTE"}
     for statut in ("PRISE_EN_CHARGE", "CLOTUREE"):
         r = gql(f"mutation {{ changerStatutFiche(id: {wf['fiche_id']}, statut: {statut}) {{ statut }} }}")
         assert r["data"]["changerStatutFiche"]["statut"] == statut
     r = gql(f"mutation {{ changerStatutFiche(id: {wf['fiche_id']}, statut: PRISE_EN_CHARGE) {{ statut }} }}")
     assert "impossible" in r["errors"][0]["message"]  # une fiche clôturée ne se rouvre pas
+
+
+def test_simulation_sans_effet_reel(api, medecin):
+    """Ni créneau, ni rendez-vous, ni urgence réelle, ni historique de soins, ni statistiques."""
+    admin = jeton(api, "admin", "admin123")
+
+    def etat():
+        soins = api.post("/api/graphql", headers=medecin, json={
+            "query": '{ patient(id: "P002") { resumeSoins { cle nombre } historiqueSoins { type } } }'}).json()
+        urgences = api.get("/api/rest/urgences", headers=medecin).json()
+        stats = api.get("/api/admin/statistiques", headers=admin).json()
+        capteur = [w for w in api.get("/api/orchestrateur/workflows", headers=medecin).json()
+                   if w["source"] == "CAPTEUR"]
+        assert stats["workflows_urgence"] == len(capteur)  # les simulations ne comptent pas
+        return (soins["data"], [u for u in urgences if u["patient_id"] == "P002"],
+                stats["creneaux_libres"], stats["rendez_vous_confirmes"])
+
+    avant = etat()
+    for type_alerte in ("HYPERTENSION", "TACHYCARDIE"):  # consultation, puis ambulance
+        wf = api.post("/api/orchestrateur/workflows/simuler", headers=medecin,
+                      json={"patient_id": "P002", "type_alerte": type_alerte, "valeur": 190}).json()
+        assert wf["statut"] == "TERMINE"
+        assert wf["etapes"][1]["detail"] == "SIMULATION : aucune intervention réelle"
+    assert etat() == avant

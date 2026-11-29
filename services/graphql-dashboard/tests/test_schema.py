@@ -94,8 +94,20 @@ def test_transitions_interdites(gql):
     assert "introuvable" in gql(CHANGER, {"id": 99, "s": "CLOTUREE"})["errors"][0]["message"]
 
 
-def test_source_de_la_fiche(gql):
+def test_champ_simulation_de_la_fiche(gql):
     gql(CREER, {"f": FICHE})
-    gql(CREER, {"f": {**FICHE, "source": "SIMULATION"}})
-    sources = [f["source"] for f in gql("{ fichesUrgence { source } }")["data"]["fichesUrgence"]]
-    assert sorted(sources) == ["CAPTEUR", "SIMULATION"]
+    gql(CREER, {"f": {**FICHE, "simulation": True}})
+    fiches = gql("{ fichesUrgence { simulation } }")["data"]["fichesUrgence"]
+    assert sorted(f["simulation"] for f in fiches) == [False, True]  # visible, avec son badge
+
+
+def test_simulation_hors_historique_et_statistiques(gql):
+    requete = ('{ patient(id: "P001") { historiqueSoins { type } resumeSoins { cle nombre } } '
+               'statistiques { fichesOuvertes fichesTotal } }')
+    avant = gql(requete)["data"]
+    gql(CREER, {"f": {**FICHE, "simulation": True}})
+    assert gql(requete)["data"] == avant
+    gql(CREER, {"f": FICHE})  # une vraie urgence, elle, est comptée
+    apres = gql(requete)["data"]
+    assert {"cle": "URGENCE", "nombre": 1} in apres["patient"]["resumeSoins"]
+    assert apres["statistiques"] == {"fichesOuvertes": 1, "fichesTotal": 1}

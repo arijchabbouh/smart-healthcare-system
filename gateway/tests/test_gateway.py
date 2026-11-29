@@ -166,3 +166,12 @@ def test_medecin_peut_annuler_un_rdv_d_urgence(client, entetes):
 def test_le_motif_ne_fait_pas_l_urgence(client, entetes):
     # RDV 1 : motif « URGENCE : test » écrit par le patient, mais urgence = False → annulable
     assert client.delete("/api/rest/rendez-vous/1", headers=entetes("P001")).status_code == 200
+
+
+def test_statistiques_sans_les_simulations(client, entetes, monkeypatch):
+    def repondre(requete):
+        workflows = [{"source": "CAPTEUR"}, {"source": "SIMULATION"}]
+        return httpx.Response(200, json=workflows if requete.url.port == 8004 else [])
+    monkeypatch.setattr(relais, "transport", httpx.MockTransport(repondre))
+    r = client.get("/api/admin/statistiques", headers=entetes("admin"))
+    assert r.json()["workflows_urgence"] == 1

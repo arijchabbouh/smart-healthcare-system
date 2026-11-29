@@ -619,46 +619,22 @@
       }
     },
     "/urgences": {
-      "get": {
-        "tags": [
-          "Urgences"
-        ],
-        "summary": "Lister Urgences",
-        "description": "Les urgences, de la plus récente à la plus ancienne.",
-        "operationId": "lister_urgences_urgences_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/Urgence"
-                  },
-                  "type": "array",
-                  "title": "Response Lister Urgences Urgences Get"
-                }
-              }
-            }
-          }
-        }
-      },
       "post": {
         "tags": [
           "Urgences"
         ],
         "summary": "Declencher Urgence",
-        "description": "Appelé par l'orchestrateur : envoie une ambulance ou réserve une consultation urgente.",
+        "description": "Appelé par l'orchestrateur : envoie une ambulance ou réserve une consultation urgente.\n\nSimulation : l'urgence est enregistrée, mais rien de réel n'est déclenché.",
         "operationId": "declencher_urgence_urgences_post",
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/UrgenceCreate"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {
@@ -667,6 +643,52 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Urgence"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Urgences"
+        ],
+        "summary": "Lister Urgences",
+        "description": "Les urgences réelles (ou les simulations), de la plus récente à la plus ancienne.",
+        "operationId": "lister_urgences_urgences_get",
+        "parameters": [
+          {
+            "name": "simulation",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Simulation"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Urgence"
+                  },
+                  "title": "Response Lister Urgences Urgences Get"
                 }
               }
             }
@@ -1080,6 +1102,11 @@
             "minLength": 3,
             "title": "Motif"
           },
+          "simulation": {
+            "type": "boolean",
+            "title": "Simulation",
+            "default": false
+          },
           "id": {
             "type": "integer",
             "title": "Id"
@@ -1133,6 +1160,11 @@
             "type": "string",
             "minLength": 3,
             "title": "Motif"
+          },
+          "simulation": {
+            "type": "boolean",
+            "title": "Simulation",
+            "default": false
           }
         },
         "type": "object",

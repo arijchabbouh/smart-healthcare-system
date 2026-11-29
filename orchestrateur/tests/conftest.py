@@ -18,6 +18,7 @@ class FauxServices:
         self.soap_en_panne = False
         self.rest_en_panne = False
         self.urgences: list[tuple] = []
+        self.simulations: list[bool] = []  # valeurs reçues par declencher_urgence
         self.fiches: list[dict] = []
         self.cloturees: set[int] = set()  # fiches clôturées par le médecin
         self.graphql_en_panne = False
@@ -34,10 +35,11 @@ class FauxServices:
         return self.droits or {"droits_ouverts": True, "taux": 100 if lie_apci else 80,
                                "motif": "APCI" if lie_apci else "taux normal"}
 
-    def declencher_urgence(self, patient_id, type_urgence, motif):
+    def declencher_urgence(self, patient_id, type_urgence, motif, simulation):
         if self.rest_en_panne:
             raise ConnectionError("REST injoignable")
         self.urgences.append((patient_id, type_urgence))
+        self.simulations.append(simulation)
         return {"id": 1, "details": f"{type_urgence} pour {patient_id}"}
 
     def creer_fiche(self, fiche):

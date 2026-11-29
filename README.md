@@ -109,7 +109,8 @@ Codes d'erreur : 400 chemin invalide (`..`), 401 sans jeton ou jeton invalide, 4
 
 Le capteur virtuel déclenche automatiquement une tachycardie de P001 (30 s), une chute de
 P003 (60 s) et une détresse respiratoire de P005 (90 s, droits CNAM expirés). On peut aussi
-simuler une alerte depuis l'onglet « Workflow d'urgence ».
+simuler une alerte depuis l'onglet « Workflow d'urgence » : une simulation n'a aucun effet réel (ni
+ambulance, ni créneau, ni historique de soins, ni statistiques).
 
 ## Lancer un service seul (développement)
 
@@ -138,11 +139,11 @@ Si le fichier `.proto` change : relancer `python scripts/generer_grpc.py <servic
 
 ## Tests
 
-- Tests unitaires de chaque service : `pytest -v` dans son dossier (113 tests au total :
-  REST 18, SOAP 17, gRPC 8, GraphQL 12, orchestrateur 27, gateway 31). Chaque service est testé seul :
+- Tests unitaires de chaque service : `pytest -v` dans son dossier (118 tests au total :
+  REST 21, SOAP 17, gRPC 8, GraphQL 13, orchestrateur 27, gateway 32). Chaque service est testé seul :
   les services qu'il appelle sont remplacés par des faux (sauf SOAP et gRPC, qui lancent leur vrai serveur).
 - Test de bout en bout (plateforme lancée) : `pip install -r tests/requirements.txt` puis
-  `pytest tests/test_e2e.py -v` (15 tests : santé, REST, SOAP via gateway, télémétrie,
+  `pytest tests/test_e2e.py -v` (16 tests : santé, REST, SOAP via gateway, télémétrie,
   contrôle d'accès, workflow complet, alerte réelle du capteur).
 
 ## Documentation technique (`docs/`)
