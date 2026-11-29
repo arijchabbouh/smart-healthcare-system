@@ -15,6 +15,7 @@
       <cnam:identifiantPatient>P001</cnam:identifiantPatient>
       <cnam:lettreCle>CS</cnam:lettreCle>
       <cnam:coefficient>1</cnam:coefficient>
+      <cnam:lieAPCI>true</cnam:lieAPCI>
     </cnam:verifierDroitsCNAM>
   </soapenv:Body>
 </soapenv:Envelope>

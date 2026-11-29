@@ -30,13 +30,14 @@ def client_soap() -> Client:
 
 
 # ---------- SOAP ----------
-def consulter_historique(patient_id: str) -> list[str]:
+def consulter_historique(patient_id: str) -> dict:
     historique = client_soap().service.consulterHistorique(patient_id)
-    return list(historique.antecedents.string) if historique.antecedents else []
+    antecedents = list(historique.antecedents.string) if historique.antecedents else []
+    return {"antecedents": antecedents, "apci": historique.apci}
 
 
-def verifier_droits(patient_id: str) -> dict:
-    r = client_soap().service.verifierDroitsCNAM(patient_id)
+def verifier_droits(patient_id: str, lie_apci: bool) -> dict:
+    r = client_soap().service.verifierDroitsCNAM(patient_id, lieAPCI=lie_apci)
     return {"droits_ouverts": bool(r.droitsOuverts), "taux": int(r.tauxPriseEnCharge),
             "motif": r.motif}
 

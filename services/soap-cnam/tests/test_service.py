@@ -5,6 +5,8 @@ from zeep import Client
 from zeep.exceptions import Fault
 from zeep.wsse.username import UsernameToken
 
+from app import data
+
 
 def test_wsdl_expose_les_4_operations(client):
     operations = client.service._binding._operations.keys()
@@ -24,11 +26,44 @@ def test_mauvais_mot_de_passe_refuse(url):
         pirate.service.verifierDroitsCNAM("P001")
 
 
-def test_droits_apci_100(client):
-    r = client.service.verifierDroitsCNAM("P001", "CS", 1)
+def test_droits_apci_100_si_acte_lie(client):
+    r = client.service.verifierDroitsCNAM("P001", "CS", 1, True)
     assert r.droitsOuverts is True
     assert r.tauxPriseEnCharge == 100
     assert r.montantRembourse == Decimal("55.000")
+
+
+def test_apci_acte_non_lie_taux_normal(client):
+    # P001 est cardiaque : une radio du pied (Z 10) n'est pas liée à son APCI
+    r = client.service.verifierDroitsCNAM("P001", "Z", 10)
+    assert r.tauxPriseEnCharge == 80
+    assert r.montantRembourse == Decimal("20.000")  # 80 % de 25 DT
+    assert "non lié" in r.motif
+
+
+def test_lie_apci_sans_effet_si_pas_d_apci(client):
+    assert client.service.verifierDroitsCNAM("P004", "C", 1, True).tauxPriseEnCharge == 80
+
+
+def test_feuille_medicament_apci_100(client):
+    # P003 diabétique (APCI) : metformine à 100 % hors plafond, paracétamol à 50 %
+    f = client.service.emettreFeuilleDeSoins(
+        identifiantPatient="P003", codePrestataire="MED-M01",
+        medicaments={"LigneMedicament": [{"codeVignette": "VG-220518", "quantite": 1},
+                                         {"codeVignette": "VG-440129", "quantite": 1}]})
+    taux = {l.code: l.taux for l in f.lignes.LigneFacturee}
+    assert taux == {"VG-220518": 100, "VG-440129": 50}
+    assert f.montantRembourse == Decimal("5.950")  # 4.900 + 50 % de 2.100
+
+
+def test_feuille_acte_apci_hors_plafond(client):
+    # P003, filière REMBOURSEMENT : l'acte lié n'est pas limité par le plafond, l'autre oui
+    reste = data.FILIERES["REMBOURSEMENT"]["plafond"] - data.ASSURES["P003"]["consomme"]
+    f = client.service.emettreFeuilleDeSoins(
+        identifiantPatient="P003", codePrestataire="MED-M01",
+        actes={"Acte": [{"lettreCle": "K", "coefficient": 200, "lieAPCI": True},
+                        {"lettreCle": "K", "coefficient": 400}]})
+    assert f.montantRembourse == Decimal("700.000") + reste
 
 
 def test_droits_filiere_80(client):
@@ -91,3 +126,8 @@ def test_health(url):
     import urllib.request
     base = url.rsplit("/", 1)[0]
     assert b"ok" in urllib.request.urlopen(f"{base}/health").read()
+
+
+def test_historique_donne_l_apci(client):
+    assert client.service.consulterHistorique("P001").apci == "Insuffisance cardiaque"
+    assert client.service.consulterHistorique("P004").apci is None

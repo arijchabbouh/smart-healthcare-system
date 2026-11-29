@@ -1,4 +1,5 @@
 """Données fictives en mémoire (remplaçables par une vraie base de données)."""
+import itertools
 from datetime import datetime, timedelta
 
 from .models import Creneau, Medecin, Ordonnance, Patient, RendezVous, Urgence
@@ -33,22 +34,30 @@ MEDECINS: dict[str, Medecin] = {
 }
 
 
-def _generer_creneaux() -> dict[int, Creneau]:
+_MEDECINS_INITIAUX = dict(MEDECINS)
+
+# Compteurs : un id supprimé n'est jamais réutilisé (d'anciennes ordonnances peuvent le citer)
+_prochain_medecin = itertools.count(len(MEDECINS) + 1)
+_prochain_creneau = itertools.count(1)
+
+
+def nouvel_id_medecin() -> str:
+    return f"M{next(_prochain_medecin):02d}"
+
+
+def ajouter_creneaux(medecins: list[Medecin]) -> None:
     """4 créneaux par médecin et par jour, sur les 5 prochains jours (9h, 10h, 11h, 14h)."""
-    creneaux: dict[int, Creneau] = {}
     demain = (datetime.now() + timedelta(days=1)).replace(minute=0, second=0, microsecond=0)
-    prochain_id = 1
     for jour in range(5):
         for heure in (9, 10, 11, 14):
-            for medecin in MEDECINS.values():
-                debut = (demain + timedelta(days=jour)).replace(hour=heure)
-                creneaux[prochain_id] = Creneau(id=prochain_id, medecin_id=medecin.id,
-                                                specialite=medecin.specialite, debut=debut)
-                prochain_id += 1
-    return creneaux
+            for medecin in medecins:
+                id_ = next(_prochain_creneau)
+                CRENEAUX[id_] = Creneau(id=id_, medecin_id=medecin.id, specialite=medecin.specialite,
+                                        debut=(demain + timedelta(days=jour)).replace(hour=heure))
 
 
-CRENEAUX: dict[int, Creneau] = _generer_creneaux()
+CRENEAUX: dict[int, Creneau] = {}
+ajouter_creneaux(list(MEDECINS.values()))
 
 ORDONNANCES: dict[int, Ordonnance] = {
     o.id: o
@@ -77,7 +86,11 @@ def prochain_id(table: dict) -> int:
 def reinitialiser() -> None:
     """Remet les données à leur état initial (utilisé par les tests)."""
     PATIENTS.update({id_: p.model_copy() for id_, p in _PATIENTS_INITIAUX.items()})
+    global _prochain_medecin, _prochain_creneau
+    MEDECINS.clear()
+    MEDECINS.update(_MEDECINS_INITIAUX)
+    _prochain_medecin, _prochain_creneau = itertools.count(len(MEDECINS) + 1), itertools.count(1)
     CRENEAUX.clear()
-    CRENEAUX.update(_generer_creneaux())
+    ajouter_creneaux(list(MEDECINS.values()))
     RENDEZ_VOUS.clear()
     URGENCES.clear()

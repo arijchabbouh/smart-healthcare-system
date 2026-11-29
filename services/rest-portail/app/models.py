@@ -1,7 +1,7 @@
 """Schémas Pydantic : la forme des données qui entrent et sortent de l'API."""
 from datetime import datetime
 from enum import Enum
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -48,6 +48,12 @@ class Medecin(BaseModel):
     id: str
     nom: str
     specialite: str
+
+
+class MedecinCreate(BaseModel):
+    """Envoyé par l'admin : l'id est choisi par le serveur. Spécialité inconnue → 422."""
+    nom: str = Field(min_length=3)
+    specialite: Literal["cardiologie", "pneumologie", "geriatrie", "urgences"]
 
 
 class Creneau(BaseModel):

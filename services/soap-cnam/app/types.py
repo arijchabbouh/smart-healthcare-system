@@ -13,6 +13,7 @@ class Base(ComplexModel):
 class Acte(Base):
     lettreCle = Unicode(min_occurs=1, pattern="C|CS|V|K|Z|B")
     coefficient = Integer(min_occurs=1, ge=1)
+    lieAPCI = Boolean(default=False)  # le médecin déclare que l'acte soigne l'APCI
 
 
 class LigneMedicament(Base):
@@ -63,6 +64,7 @@ class Historique(Base):
     prenom = Unicode
     numeroAssure = Unicode
     antecedents = Array(Unicode)
+    apci = Unicode  # APCI reconnue, absente sinon
     feuilles = Array(FeuilleDeSoins)
 
 

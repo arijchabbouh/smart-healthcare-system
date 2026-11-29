@@ -51,13 +51,13 @@
       </div>
     </section>
 
-    <!-- MEDECIN / ADMIN -->
-    <section data-onglet="tableau" data-roles="MEDECIN ADMIN">
+    <!-- MEDECIN -->
+    <section data-onglet="tableau" data-roles="MEDECIN">
       <div class="carte"><h2>Statistiques <small>(GraphQL)</small></h2><div id="stats"></div></div>
       <div class="carte"><h2>Patients</h2><div id="patients"></div></div>
       <div class="carte"><h2>Fiches d'urgence</h2><div id="fiches"></div></div>
     </section>
-    <section data-onglet="telemetrie" data-roles="MEDECIN ADMIN">
+    <section data-onglet="telemetrie" data-roles="MEDECIN">
       <div class="carte">
         <h2>Constantes en direct <small>(gRPC via la gateway, rafraîchi toutes les 3 s)</small></h2>
         <select id="patient-telemetrie">
@@ -67,20 +67,21 @@
       </div>
       <div class="carte"><h2>Dernières alertes</h2><div id="alertes"></div></div>
     </section>
-    <section data-onglet="cnam" data-roles="MEDECIN ADMIN">
+    <section data-onglet="cnam" data-roles="MEDECIN">
       <div class="carte">
         <h2>Droits CNAM <small>(SOAP, WS-Security ajouté par la gateway)</small></h2>
         <form id="form-cnam" class="ligne">
           <select name="patient"><option>P001</option><option>P002</option><option>P003</option><option>P004</option><option>P005</option></select>
           <select name="lettre"><option>C</option><option>CS</option><option>V</option><option>K</option><option>Z</option><option>B</option></select>
           <input name="coefficient" type="number" min="1" value="1">
+          <label><input name="lie-apci" type="checkbox"> Acte lié à l'APCI du patient</label>
           <button type="submit">verifierDroitsCNAM</button>
         </form>
         <div id="resultat-cnam"></div>
         <details><summary>Requête et réponse XML</summary><pre id="xml-cnam"></pre></details>
       </div>
     </section>
-    <section data-onglet="workflow" data-roles="MEDECIN ADMIN">
+    <section data-onglet="workflow" data-roles="MEDECIN">
       <div class="carte">
         <h2>Simuler une alerte</h2>
         <form id="form-simulation" class="ligne">
@@ -94,6 +95,11 @@
         </form>
       </div>
       <div class="carte"><h2>Workflows <small>(capteur et simulations)</small></h2><div id="workflows"></div></div>
+    </section>
+
+    <!-- ADMIN : des nombres et l'état technique, aucune donnée médicale -->
+    <section data-onglet="indicateurs" data-roles="ADMIN">
+      <div class="carte"><h2>Indicateurs <small>(agrégés par la gateway, sans nom)</small></h2><div id="indicateurs"></div></div>
     </section>
     <section data-onglet="services" data-roles="MEDECIN ADMIN">
       <div class="carte"><h2>État des services</h2><div id="etat-services"></div></div>

@@ -1,11 +1,16 @@
-"""Le processus métier d'urgence : gRPC → SOAP → REST → GraphQL.
+"""Le processus métier d'urgence : gRPC → REST → SOAP → GraphQL.
 
-Règle : la vie du patient d'abord. Si la CNAM refuse ou est injoignable, on intervient quand même
+Règle : la vie du patient d'abord. L'intervention part avant tout appel à la CNAM. Si la CNAM refuse ou est injoignable, on intervient quand même
 et la fiche indique « à régulariser ».
+Une seule intervention ouverte par patient : tant qu'elle dure, les alertes suivantes du capteur
+y sont rattachées, sauf si une consultation doit devenir une ambulance (aggravation).
 """
 import logging
+import os
+import threading
 import time
 from datetime import datetime, timezone
+from typing import Optional
 
 from . import clients, data
 from .models import Etape, Workflow
@@ -13,8 +18,49 @@ from .models import Etape, Workflow
 TYPES_AMBULANCE = {"TACHYCARDIE", "BRADYCARDIE", "DETRESSE_RESPIRATOIRE", "CHUTE"}
 
 
+# Type d'alerte → APCI liées : l'urgence est alors prise en charge à 100 %
+APCI_LIEES: dict[str, set[str]] = {
+    "TACHYCARDIE": {"Insuffisance cardiaque"},
+    "BRADYCARDIE": {"Insuffisance cardiaque"},
+    "DETRESSE_RESPIRATOIRE": {"Insuffisance respiratoire chronique"},
+}
+
+# Une intervention est « ouverte » pendant cette durée (en vrai : clôturée par le SAMU)
+DUREE_INTERVENTION_S = int(os.getenv("DUREE_INTERVENTION_S", "1800"))
+_verrou = threading.Lock()  # plusieurs alertes peuvent arriver en même temps
+
+
+def reserver(wf: Workflow) -> Optional[Workflow]:
+    """Enregistre le workflow et réserve l'intervention du patient.
+
+    Si une intervention couvre déjà l'alerte, l'y rattache et renvoie le workflow ouvert.
+    """
+    with _verrou:  # vérifier, réserver et enregistrer doit être atomique
+        ouverte = data.INTERVENTIONS.get(wf.patient_id)
+        if ouverte and time.monotonic() - ouverte[2] < DUREE_INTERVENTION_S:
+            aggravation = wf.intervention == "AMBULANCE" and ouverte[1] != "AMBULANCE"
+            if not aggravation:
+                en_cours = data.WORKFLOWS[ouverte[0]]
+                en_cours.alertes_suivantes.append(wf.alerte_message)
+                return en_cours
+        data.WORKFLOWS[wf.id] = wf
+        data.INTERVENTIONS[wf.patient_id] = (wf.id, wf.intervention, time.monotonic())
+        return None
+
+
+def liberer(wf: Workflow) -> None:
+    """Après un échec : la prochaine alerte doit pouvoir réessayer."""
+    with _verrou:
+        if data.INTERVENTIONS.get(wf.patient_id, ("",))[0] == wf.id:
+            del data.INTERVENTIONS[wf.patient_id]
+
+
 def choisir_intervention(type_alerte: str) -> str:
     return "AMBULANCE" if type_alerte in TYPES_AMBULANCE else "CONSULTATION_URGENTE"
+
+
+def est_liee_apci(type_alerte: str, apci: Optional[str]) -> bool:
+    return apci in APCI_LIEES.get(type_alerte, set())
 
 
 def executer_etape(wf: Workflow, protocole: str, operation: str, fonction, *args):
@@ -35,22 +81,42 @@ def executer_workflow(patient_id: str, type_alerte: str, valeur: float, message:
     debut = time.perf_counter()
     wf = Workflow(id=data.nouvel_id(), source=source, patient_id=patient_id,
                   alerte_type=type_alerte, alerte_message=message, valeur=valeur,
-                  debut=datetime.now(timezone.utc))
-    data.WORKFLOWS[wf.id] = wf  # visible tout de suite dans GET /workflows (statut EN_COURS)
+                  debut=datetime.now(timezone.utc), intervention=choisir_intervention(type_alerte))
+    # Le workflow est visible tout de suite dans GET /workflows (statut EN_COURS)
+    if source == "SIMULATION":
+        data.WORKFLOWS[wf.id] = wf  # les simulations (formation) restent indépendantes
+    else:
+        en_cours = reserver(wf)
+        if en_cours is not None:
+            logging.info("Nouvelle alerte pour %s rattachée à %s (intervention déjà ouverte)",
+                         patient_id, en_cours.id)
+            return en_cours
 
     # 1. gRPC : l'alerte reçue (ou simulée)
     wf.etapes.append(Etape(numero=1, protocole="gRPC" if source == "CAPTEUR" else "HTTP",
                            operation="AbonnerAlertes" if source == "CAPTEUR" else "POST /workflows/simuler",
                            statut="OK", duree_ms=0, detail=message))
 
-    # 2. SOAP : antécédents certifiés
-    antecedents, etape = executer_etape(wf, "SOAP", "consulterHistorique",
-                                        clients.consulter_historique, patient_id)
-    if antecedents is not None:
+    # 2. REST : l'intervention d'abord, sans attendre la CNAM
+    urgence, etape = executer_etape(wf, "REST", "POST /urgences", clients.declencher_urgence,
+                                    patient_id, wf.intervention, message)
+    if urgence is not None:
+        etape.detail = urgence["details"]
+    else:
+        liberer(wf)
+    details_intervention = urgence["details"] if urgence else f"Échec de l'intervention : {etape.detail}"
+
+    # 3. SOAP : antécédents certifiés
+    historique, etape = executer_etape(wf, "SOAP", "consulterHistorique",
+                                       clients.consulter_historique, patient_id)
+    antecedents, apci = [], None
+    if historique is not None:
+        antecedents, apci = historique["antecedents"], historique["apci"]
         etape.detail = f"{len(antecedents)} antécédent(s)"
 
-    # 3. SOAP : droits CNAM (un refus ou une panne n'arrête pas l'intervention)
-    droits, etape = executer_etape(wf, "SOAP", "verifierDroitsCNAM", clients.verifier_droits, patient_id)
+    # 4. SOAP : droits CNAM (l'intervention est déjà partie)
+    droits, etape = executer_etape(wf, "SOAP", "verifierDroitsCNAM", clients.verifier_droits,
+                                   patient_id, est_liee_apci(type_alerte, apci))
     if droits is None:
         droits_ouverts, taux, prise_en_charge = None, 0, "À régulariser : CNAM injoignable"
     elif not droits["droits_ouverts"]:
@@ -62,19 +128,11 @@ def executer_workflow(patient_id: str, type_alerte: str, valeur: float, message:
         prise_en_charge = f"{taux} % : {droits['motif']}"
     wf.prise_en_charge = prise_en_charge
 
-    # 4. REST : ambulance ou consultation urgente
-    wf.intervention = choisir_intervention(type_alerte)
-    urgence, etape = executer_etape(wf, "REST", "POST /urgences", clients.declencher_urgence,
-                                    patient_id, wf.intervention, message)
-    if urgence is not None:
-        etape.detail = urgence["details"]
-    details_intervention = urgence["details"] if urgence else f"Échec de l'intervention : {etape.detail}"
-
     # 5. GraphQL : fiche consolidée sur le tableau de bord
     fiche = {"patientId": patient_id, "workflowId": wf.id, "alerteType": type_alerte,
              "alerteMessage": message, "valeurMesuree": valeur, "droitsOuverts": droits_ouverts,
              "priseEnCharge": prise_en_charge, "tauxPriseEnCharge": taux,
-             "antecedents": antecedents or [], "intervention": wf.intervention,
+             "antecedents": antecedents, "intervention": wf.intervention,
              "detailsIntervention": details_intervention}
     resultat, etape = executer_etape(wf, "GraphQL", "creerFicheUrgence", clients.creer_fiche, fiche)
     if resultat is not None:

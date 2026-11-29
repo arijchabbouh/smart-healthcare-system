@@ -1,4 +1,8 @@
-from app import data, ecouteur
+import time
+
+import pytest
+
+from app import data, ecouteur, workflow
 from app.generated import telemetrie_pb2 as pb2
 
 
@@ -17,8 +21,8 @@ def test_workflow_complet_tachycardie(client, services):
     wf = simuler(client)
     assert wf["statut"] == "TERMINE" and wf["intervention"] == "AMBULANCE"
     assert [e["operation"] for e in wf["etapes"]] == [
-        "POST /workflows/simuler", "consulterHistorique", "verifierDroitsCNAM",
-        "POST /urgences", "creerFicheUrgence"]
+        "POST /workflows/simuler", "POST /urgences", "consulterHistorique", "verifierDroitsCNAM",
+        "creerFicheUrgence"]
     assert all(e["statut"] == "OK" for e in wf["etapes"])
     fiche = services.fiches[0]
     assert fiche["tauxPriseEnCharge"] == 100 and fiche["antecedents"] == ["Insuffisance cardiaque (2019)"]
@@ -32,7 +36,7 @@ def test_hypertension_consultation_urgente(client, services):
 def test_droits_refuses_on_intervient_quand_meme(client, services):
     services.droits = {"droits_ouverts": False, "taux": 0, "motif": "Droits expirés depuis le 30/06/2026"}
     wf = simuler(client, "DETRESSE_RESPIRATOIRE", "P005")
-    assert wf["statut"] == "TERMINE" and wf["etapes"][2]["statut"] == "REFUS"
+    assert wf["statut"] == "TERMINE" and wf["etapes"][3]["statut"] == "REFUS"
     assert services.urgences == [("P005", "AMBULANCE")]
     assert services.fiches[0]["priseEnCharge"].startswith("À régulariser")
     assert services.fiches[0]["droitsOuverts"] is False
@@ -42,7 +46,7 @@ def test_soap_en_panne_on_intervient_quand_meme(client, services):
     services.soap_en_panne = True
     wf = simuler(client)
     assert wf["statut"] == "TERMINE"
-    assert [e["statut"] for e in wf["etapes"]] == ["OK", "ECHEC", "ECHEC", "OK", "OK"]
+    assert [e["statut"] for e in wf["etapes"]] == ["OK", "OK", "ECHEC", "ECHEC", "OK"]
     assert services.fiches[0]["priseEnCharge"] == "À régulariser : CNAM injoignable"
     assert services.fiches[0]["droitsOuverts"] is None
 
@@ -50,7 +54,7 @@ def test_soap_en_panne_on_intervient_quand_meme(client, services):
 def test_rest_en_panne_workflow_en_echec(client, services):
     services.rest_en_panne = True
     wf = simuler(client)
-    assert wf["statut"] == "ECHEC" and wf["etapes"][3]["statut"] == "ECHEC"
+    assert wf["statut"] == "ECHEC" and wf["etapes"][1]["statut"] == "ECHEC"
     assert "Échec" in services.fiches[0]["detailsIntervention"]  # le médecin est quand même prévenu
 
 
@@ -74,3 +78,70 @@ def test_alerte_grpc_declenche_le_workflow(client, services):
     [wf] = data.WORKFLOWS.values()
     assert (wf.source, wf.alerte_type, wf.etapes[0].protocole) == ("CAPTEUR", "CHUTE", "gRPC")
     assert services.urgences == [("P003", "AMBULANCE")]
+
+
+# ---------- Une seule intervention ouverte par patient ----------
+def alerte_capteur(type_=pb2.TACHYCARDIE, patient="P001", message="TACHYCARDIE : 168 bpm"):
+    ecouteur.traiter_alerte(pb2.Alerte(id="A1", patient_id=patient, type=type_,
+                                       niveau=pb2.CRITIQUE, valeur=168, message=message))
+
+
+def test_une_seule_intervention_par_patient(client, services):
+    alerte_capteur()
+    alerte_capteur(message="TACHYCARDIE : 172 bpm")  # l'anomalie dure : nouvelle alerte
+    assert services.urgences == [("P001", "AMBULANCE")]  # une seule ambulance
+    [wf] = client.get("/workflows").json()
+    assert wf["alertes_suivantes"] == ["TACHYCARDIE : 172 bpm"]
+
+
+def test_autre_patient_a_sa_propre_intervention(client, services):
+    alerte_capteur()
+    alerte_capteur(patient="P003")
+    assert services.urgences == [("P001", "AMBULANCE"), ("P003", "AMBULANCE")]
+
+
+def test_aggravation_consultation_vers_ambulance(client, services):
+    alerte_capteur(pb2.FIEVRE)
+    alerte_capteur(pb2.DETRESSE_RESPIRATOIRE)  # la consultation ne doit pas bloquer l'ambulance
+    alerte_capteur(pb2.FIEVRE)                 # couverte par l'ambulance
+    assert services.urgences == [("P001", "CONSULTATION_URGENTE"), ("P001", "AMBULANCE")]
+
+
+def test_intervention_en_echec_peut_etre_relancee(client, services):
+    services.rest_en_panne = True
+    alerte_capteur()
+    services.rest_en_panne = False
+    alerte_capteur()
+    assert services.urgences == [("P001", "AMBULANCE")]
+
+
+def test_intervention_expiree(client, services, monkeypatch):
+    alerte_capteur()
+    plus_tard = time.monotonic() + workflow.DUREE_INTERVENTION_S + 1
+    monkeypatch.setattr(workflow.time, "monotonic", lambda: plus_tard)
+    alerte_capteur()
+    assert len(services.urgences) == 2
+
+
+def test_simulation_independante(client, services):
+    alerte_capteur()
+    simuler(client)
+    alerte_capteur()
+    assert len(services.urgences) == 2  # 1 capteur + 1 simulation
+
+
+# ---------- APCI liée au type d'alerte ----------
+@pytest.mark.parametrize("type_alerte, apci, lie, taux", [
+    ("TACHYCARDIE", "Insuffisance cardiaque", True, 100),
+    ("BRADYCARDIE", "Insuffisance cardiaque", True, 100),
+    ("CHUTE", "Insuffisance cardiaque", False, 80),
+    ("DETRESSE_RESPIRATOIRE", "Insuffisance cardiaque", False, 80),
+    ("DETRESSE_RESPIRATOIRE", "Insuffisance respiratoire chronique", True, 100),
+    ("TACHYCARDIE", "Diabète type 2", False, 80),
+    ("TACHYCARDIE", None, False, 80),
+])
+def test_apci_liee_au_type_d_alerte(client, services, type_alerte, apci, lie, taux):
+    services.apci = apci
+    simuler(client, type_alerte)
+    assert services.lie_apci == [lie]
+    assert services.fiches[0]["tauxPriseEnCharge"] == taux

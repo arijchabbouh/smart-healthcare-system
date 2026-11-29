@@ -12,7 +12,9 @@ from app.main import app
 
 class FauxServices:
     def __init__(self):
-        self.droits = {"droits_ouverts": True, "taux": 100, "motif": "APCI : Insuffisance cardiaque"}
+        self.apci = "Insuffisance cardiaque"
+        self.droits = None  # par défaut : 100 % si l'acte est lié à l'APCI, 80 % sinon
+        self.lie_apci: list[bool] = []  # valeurs reçues par verifier_droits
         self.soap_en_panne = False
         self.rest_en_panne = False
         self.urgences: list[tuple] = []
@@ -21,12 +23,14 @@ class FauxServices:
     def consulter_historique(self, patient_id):
         if self.soap_en_panne:
             raise ConnectionError("SOAP injoignable")
-        return ["Insuffisance cardiaque (2019)"]
+        return {"antecedents": ["Insuffisance cardiaque (2019)"], "apci": self.apci}
 
-    def verifier_droits(self, patient_id):
+    def verifier_droits(self, patient_id, lie_apci):
         if self.soap_en_panne:
             raise ConnectionError("SOAP injoignable")
-        return self.droits
+        self.lie_apci.append(lie_apci)
+        return self.droits or {"droits_ouverts": True, "taux": 100 if lie_apci else 80,
+                               "motif": "APCI" if lie_apci else "taux normal"}
 
     def declencher_urgence(self, patient_id, type_urgence, motif):
         if self.rest_en_panne:

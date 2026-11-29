@@ -2,7 +2,7 @@
 from datetime import datetime, timezone
 from decimal import Decimal
 
-from spyne import Array, Fault, Integer, ServiceBase, Unicode, rpc
+from spyne import Array, Boolean, Fault, Integer, ServiceBase, Unicode, rpc
 
 from . import data, regles
 from .types import (Acte, ComparaisonGaranties, FeuilleDeSoins, Historique, LigneFacturee,
@@ -19,8 +19,8 @@ def get_assure(identifiant: str) -> dict:
 
 class DossierPatientCNAMService(ServiceBase):
 
-    @rpc(Unicode(min_occurs=1), Unicode, Integer, _returns=ReponseDroits)
-    def verifierDroitsCNAM(ctx, identifiantPatient, lettreCle, coefficient):
+    @rpc(Unicode(min_occurs=1), Unicode, Integer, Boolean, _returns=ReponseDroits)
+    def verifierDroitsCNAM(ctx, identifiantPatient, lettreCle, coefficient, lieAPCI):
         """Vérifie les droits et estime la prise en charge d'un acte (par défaut : C 1)."""
         assure = get_assure(identifiantPatient)
         lettre, coef = lettreCle or "C", coefficient or 1
@@ -29,13 +29,16 @@ class DossierPatientCNAMService(ServiceBase):
 
         ouverts = regles.droits_ouverts(assure)
         montant = regles.prix_acte(lettre, coef)
-        taux = regles.taux_acte(assure) if ouverts else 0
-        rembourse = regles.remboursement(montant, taux,
-                                         regles.plafond_restant(assure, assure["filiere"]))
+        apci = bool(assure["apci"] and lieAPCI)  # 100 % seulement pour les soins de l'APCI
+        taux = regles.taux_acte(assure, lie_apci=apci) if ouverts else 0
+        plafond = None if apci else regles.plafond_restant(assure, assure["filiere"])
+        rembourse = regles.remboursement(montant, taux, plafond)
         if not ouverts:
             motif = f"Droits expirés depuis le {assure['fin_droits']:%d/%m/%Y}"
-        elif assure["apci"]:
+        elif apci:
             motif = f"APCI : {assure['apci']} (prise en charge intégrale)"
+        elif assure["apci"]:
+            motif = f"Acte non lié à l'APCI : taux normal, filière {assure['filiere']}"
         else:
             motif = f"Droits ouverts, filière {assure['filiere']}"
 
@@ -62,7 +65,7 @@ class DossierPatientCNAMService(ServiceBase):
             if acte.lettreCle not in data.LETTRES_CLES:
                 raise Fault(faultcode="Client.LettreCleInconnue", faultstring=acte.lettreCle)
             montant = regles.prix_acte(acte.lettreCle, acte.coefficient)
-            taux = regles.taux_acte(assure)
+            taux = regles.taux_acte(assure, lie_apci=bool(acte.lieAPCI))
             lignes.append(LigneFacturee(
                 code=f"{acte.lettreCle} {acte.coefficient}",
                 libelle=data.LETTRES_CLES[acte.lettreCle][0], quantite=1, montant=montant,
@@ -70,17 +73,21 @@ class DossierPatientCNAMService(ServiceBase):
         for ligne in medicaments or []:
             if ligne.codeVignette not in data.VIGNETTES:
                 raise Fault(faultcode="Client.VignetteInconnue", faultstring=ligne.codeVignette)
-            nom, prix, taux = data.VIGNETTES[ligne.codeVignette]
+            nom, prix, _ = data.VIGNETTES[ligne.codeVignette]
+            taux = regles.taux_medicament(assure, ligne.codeVignette)
             montant = prix * ligne.quantite
             lignes.append(LigneFacturee(
                 code=ligne.codeVignette, libelle=nom, quantite=ligne.quantite, montant=montant,
                 taux=taux, rembourse=regles.remboursement(montant, taux, None)))
 
         total = sum((l.montant for l in lignes), Decimal("0"))
-        rembourse = sum((l.rembourse for l in lignes), Decimal("0"))
+        # Les soins APCI (100 %) sont hors plafond ; le plafond annuel s'applique au reste
+        apci = sum((l.rembourse for l in lignes if l.taux == data.TAUX_APCI), Decimal("0"))
+        soumis = sum((l.rembourse for l in lignes if l.taux != data.TAUX_APCI), Decimal("0"))
         if plafond is not None:
-            rembourse = min(rembourse, plafond)  # le plafond annuel s'applique au total
-        assure["consomme"] += rembourse
+            soumis = min(soumis, plafond)
+        assure["consomme"] += soumis
+        rembourse = apci + soumis
 
         numero = f"FS-{datetime.now():%Y%m%d}-{len(data.FEUILLES) + 1:05d}"
         emission = datetime.now(timezone.utc)
@@ -101,7 +108,7 @@ class DossierPatientCNAMService(ServiceBase):
         feuilles = [f for f in data.FEUILLES.values() if f.identifiantPatient == identifiantPatient]
         return Historique(
             identifiantPatient=identifiantPatient, nom=assure["nom"], prenom=assure["prenom"],
-            numeroAssure=assure["numero_assure"],
+            numeroAssure=assure["numero_assure"], apci=assure["apci"],
             antecedents=data.ANTECEDENTS.get(identifiantPatient, []), feuilles=feuilles)
 
     @rpc(Unicode(min_occurs=1), Unicode(min_occurs=1), Integer(min_occurs=1),

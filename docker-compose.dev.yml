@@ -1,0 +1,9 @@
+# Développement uniquement : publie les ports internes pour ouvrir /docs, le WSDL ou GraphiQL.
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+# Ces ports contournent la gateway (pas de jeton) : machine locale seulement (127.0.0.1).
+services:
+  rest-portail: { ports: ["127.0.0.1:8001:8001"] }
+  soap-cnam: { ports: ["127.0.0.1:8002:8002"] }
+  graphql-dashboard: { ports: ["127.0.0.1:8003:8003"] }
+  orchestrateur: { ports: ["127.0.0.1:8004:8004"] }
+  grpc-telemetrie: { ports: ["127.0.0.1:50051:50051"] }

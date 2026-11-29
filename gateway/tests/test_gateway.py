@@ -1,5 +1,8 @@
+import httpx
 import jwt
+import pytest
 
+from app import acces, relais
 from app.securite import JWT_SECRET
 
 ENVELOPPE = b"""<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
@@ -89,3 +92,57 @@ def test_identifiant_de_requete_transmis(client, entetes, services):
     r = client.get("/api/rest/medecins", headers={**entetes("admin"), "X-Request-ID": "demo-42"})
     assert r.headers["X-Request-ID"] == "demo-42"
     assert services.requetes[-1].headers["X-Request-ID"] == "demo-42"
+
+
+# ---------- Contournement par « .. » ----------
+@pytest.mark.parametrize("chemin", [
+    "/api/rest/patients/P001/%2e%2e/P002",
+    "/api/rest/patients/P001/%2e%2e/P002/ordonnances",
+    "/api/rest/patients/P001/%2e%2e/%2e%2e/urgences",
+    "/api/rest/patients/P001/%252e%252e/P002",  # double encodage
+    "/api/rest/rendez-vous/%3Fpatient_id=P002",  # « ? » caché dans le chemin
+])
+def test_chemin_detourne_refuse_400(client, entetes, services, chemin):
+    entete = entetes("P001")
+    assert client.get(chemin, headers=entete).status_code == 400
+    assert services.requetes == []  # rien n'a été relayé
+
+
+def test_normaliser_supprime_les_segments_vides():
+    assert acces.normaliser("patients//P001/") == "patients/P001"
+
+
+def test_patient_prefixe_ne_suffit_pas(client, entetes):
+    # P0010 commence par P001 mais n'est pas P001
+    assert client.get("/api/rest/patients/P0010", headers=entetes("P001")).status_code == 403
+
+
+# ---------- Admin limité à une liste blanche ----------
+@pytest.mark.parametrize("methode, chemin", [
+    ("GET", "/api/rest/patients/P002"), ("GET", "/api/rest/patients/P002/ordonnances"),
+    ("GET", "/api/rest/urgences"), ("GET", "/api/rest/rendez-vous"),
+    ("GET", "/api/orchestrateur/workflows"), ("POST", "/api/graphql"), ("POST", "/api/soap"),
+    ("GET", "/api/telemetrie/alertes"),
+])
+def test_admin_interdit_donnees_medicales_403(client, entetes, methode, chemin):
+    assert client.request(methode, chemin, headers=entetes("admin")).status_code == 403
+
+
+def test_seul_l_admin_gere_les_medecins(client, entetes):
+    acces.verifier_role("POST", "medecins", "ADMIN")  # ne lève pas
+    for nom in ("medecin", "P001"):
+        assert client.post("/api/rest/medecins", json={}, headers=entetes(nom)).status_code == 403
+
+
+def test_statistiques_reservees_admin(client, entetes, monkeypatch):
+    def repondre(requete):
+        if requete.url.port == 8004:  # orchestrateur arrêté
+            raise httpx.ConnectError("connexion refusée")
+        return httpx.Response(200, json=[{"nom": "Trabelsi", "statut": "CONFIRME"},
+                                         {"nom": "Haddad", "statut": "ANNULE"}])
+    monkeypatch.setattr(relais, "transport", httpx.MockTransport(repondre))
+    for nom in ("medecin", "P001"):
+        assert client.get("/api/admin/statistiques", headers=entetes(nom)).status_code == 403
+    r = client.get("/api/admin/statistiques", headers=entetes("admin"))
+    assert r.status_code == 200 and r.json() == {  # des nombres, aucun nom
+        "medecins": 2, "creneaux_libres": 2, "rendez_vous_confirmes": 1, "workflows_urgence": None}

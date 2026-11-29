@@ -15,6 +15,7 @@ h2 small { color: var(--discret); font-weight: normal; }
 label { display: block; margin-bottom: 10px; }
 input, select, button { font: inherit; padding: 6px 10px; border: 1px solid var(--bordure); border-radius: 6px; }
 label input { display: block; width: 100%; margin-top: 4px; }
+label input[type=checkbox] { display: inline; width: auto; margin: 0; }
 button { background: var(--accent); color: #fff; border-color: var(--accent); cursor: pointer; }
 button.secondaire { background: transparent; color: inherit; border-color: currentColor; }
 .ligne { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }

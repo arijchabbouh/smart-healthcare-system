@@ -34,6 +34,12 @@ FILIERES: dict[str, dict] = {
 }
 TAUX_APCI = 100  # Affection Prise en Charge Intégralement (maladie chronique)
 
+# Médicaments qui traitent une APCI : 100 % seulement pour un patient atteint de cette APCI
+MEDICAMENTS_APCI: dict[str, set[str]] = {
+    "Insuffisance cardiaque": {"VG-110245", "VG-110387"},  # bisoprolol, furosémide
+    "Diabète type 2": {"VG-220518"},                        # metformine
+}
+
 # ---------- Assurés sociaux (même identifiant patient que les autres services) ----------
 ASSURES: dict[str, dict] = {
     "P001": {"nom": "Ben Salah", "prenom": "Ahmed", "numero_assure": "1959031201",

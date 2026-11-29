@@ -187,6 +187,40 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "Medecins"
+        ],
+        "summary": "Supprimer Medecin",
+        "description": "Retirer un médecin sans rendez-vous confirmé, sauf le dernier de sa spécialité ; ses créneaux libres disparaissent.",
+        "operationId": "supprimer_medecin_medecins__medecin_id__delete",
+        "parameters": [
+          {
+            "name": "medecin_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Medecin Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/medecins": {
@@ -225,6 +259,46 @@
                     "$ref": "#/components/schemas/Medecin"
                   },
                   "title": "Response Lister Medecins Medecins Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Medecins"
+        ],
+        "summary": "Creer Medecin",
+        "description": "Ajouter un médecin ; ses créneaux des 5 prochains jours sont ouverts à la réservation.",
+        "operationId": "creer_medecin_medecins_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MedecinCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Medecin"
                 }
               }
             }
@@ -744,6 +818,32 @@
           "specialite"
         ],
         "title": "Medecin"
+      },
+      "MedecinCreate": {
+        "properties": {
+          "nom": {
+            "type": "string",
+            "minLength": 3,
+            "title": "Nom"
+          },
+          "specialite": {
+            "type": "string",
+            "enum": [
+              "cardiologie",
+              "pneumologie",
+              "geriatrie",
+              "urgences"
+            ],
+            "title": "Specialite"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nom",
+          "specialite"
+        ],
+        "title": "MedecinCreate",
+        "description": "Envoyé par l'admin : l'id est choisi par le serveur. Spécialité inconnue → 422."
       },
       "Ordonnance": {
         "properties": {

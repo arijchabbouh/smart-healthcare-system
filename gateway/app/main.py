@@ -8,7 +8,8 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
 from . import acces, relais, telemetrie
-from .securite import authentifier, creer_jeton, personnel_soignant, utilisateur_courant
+from .securite import (administrateur, authentifier, creer_jeton, personnel_soignant,
+                       utilisateur_courant)
 from .wssecurity import ajouter_ws_security
 
 app = FastAPI(title="API Gateway Smart Healthcare", version="1.0.0",
@@ -76,8 +77,37 @@ async def health():
     return {"status": "ok", "service": "gateway", "services": services}
 
 
+# ---------- Administration : statistiques sans données nominatives ----------
+async def _lire_liste(service: str, chemin: str) -> list | None:
+    """La liste renvoyée par un service, ou None s'il est arrêté ou en erreur."""
+    try:
+        r = await relais.appeler(service, "GET", chemin, delai=3)
+        contenu = r.json() if r.status_code == 200 else None
+    except (HTTPException, ValueError):
+        return None
+    return contenu if isinstance(contenu, list) else None
+
+
+@app.get("/api/admin/statistiques", tags=["Administration"],
+         dependencies=[Depends(administrateur)])
+async def statistiques_admin() -> dict[str, int | None]:
+    """La gateway agrège elle-même : l'admin ne reçoit que des nombres (null = service arrêté)."""
+    medecins, creneaux, rdvs, workflows = await asyncio.gather(
+        _lire_liste("rest-portail", "/medecins"), _lire_liste("rest-portail", "/creneaux"),
+        _lire_liste("rest-portail", "/rendez-vous"), _lire_liste("orchestrateur", "/workflows"))
+
+    def nombre(elements: list | None) -> int | None:
+        return None if elements is None else len(elements)
+
+    confirmes = None if rdvs is None else [r for r in rdvs if r.get("statut") == "CONFIRME"]
+    return {"medecins": nombre(medecins), "creneaux_libres": nombre(creneaux),
+            "rendez_vous_confirmes": nombre(confirmes), "workflows_urgence": nombre(workflows)}
+
+
 # ---------- REST : patients, médecins, admin ----------
 async def api_rest(chemin: str, request: Request, utilisateur: dict = Depends(utilisateur_courant)):
+    chemin = acces.normaliser(chemin)  # on vérifie exactement ce qui sera relayé
+    acces.verifier_role(request.method, chemin, utilisateur["role"])
     params, corps = dict(request.query_params), await request.body()
     if utilisateur["role"] == "PATIENT":
         params = await acces.verifier_patient(request.method, chemin, params, corps,
@@ -117,6 +147,7 @@ async def api_graphql(request: Request):
 
 
 async def api_orchestrateur(chemin: str, request: Request):
+    chemin = acces.normaliser(chemin)
     return await relais.relayer("orchestrateur", request.method, f"/{chemin}", request,
                                 params=dict(request.query_params), corps=await request.body())
 

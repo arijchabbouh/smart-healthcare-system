@@ -55,4 +55,5 @@ def exiger_roles(*roles: str):
     return verifier
 
 
-personnel_soignant = exiger_roles("MEDECIN", "ADMIN")
+personnel_soignant = exiger_roles("MEDECIN")  # données médicales : jamais l'admin
+administrateur = exiger_roles("ADMIN")        # statistiques anonymes

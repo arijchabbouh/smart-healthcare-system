@@ -75,3 +75,61 @@ def test_filtre_medecins(client):
     assert len(client.get("/medecins").json()) == 4
     assert [m["id"] for m in client.get("/medecins", params={"specialite": "cardiologie"}).json()] == ["M01"]
     assert client.get("/medecins/M99").status_code == 404
+
+
+# ---------- Gestion des médecins (admin) ----------
+def test_creer_medecin_avec_ses_creneaux(client):
+    r = client.post("/medecins", json={"nom": "Dr. Amel Ferchichi", "specialite": "cardiologie"})
+    assert r.status_code == 201 and r.json()["id"] == "M05"
+    assert client.get("/medecins/M05").json()["nom"] == "Dr. Amel Ferchichi"
+    creneaux = client.get("/creneaux", params={"specialite": "cardiologie"}).json()
+    assert sum(c["medecin_id"] == "M05" for c in creneaux) == 20  # 4 par jour, 5 jours
+
+
+def test_creer_medecin_invalide_422(client):
+    for corps in ({"nom": "Dr. Test", "specialite": "astrologie"}, {"nom": "Dr. Test"},
+                  {"nom": "", "specialite": "urgences"}):
+        assert client.post("/medecins", json=corps).status_code == 422
+    assert len(client.get("/medecins").json()) == 4
+
+
+def ajouter_medecin(client, specialite="cardiologie"):
+    r = client.post("/medecins", json={"nom": "Dr. Amel Ferchichi", "specialite": specialite})
+    return r.json()["id"]
+
+
+def test_supprimer_dernier_medecin_de_la_specialite_409(client):
+    r = client.delete("/medecins/M04")  # seul médecin « urgences »
+    assert r.status_code == 409 and "urgences" in r.json()["detail"]
+    r = client.post("/urgences", json={"patient_id": "P004", "type": "CONSULTATION_URGENTE",
+                                       "motif": "Palpitations"})
+    assert r.status_code == 201  # la consultation urgente reste possible
+
+
+def test_supprimer_medecin_et_ses_creneaux_libres(client):
+    ajouter_medecin(client)
+    assert client.delete("/medecins/M01").status_code == 204
+    assert client.get("/medecins/M01").status_code == 404
+    creneaux = client.get("/creneaux", params={"specialite": "cardiologie"}).json()
+    assert {c["medecin_id"] for c in creneaux} == {"M05"}
+    assert client.get("/patients/P001/ordonnances").json()[0]["medecin_id"] == "M01"  # historique gardé
+
+
+def test_supprimer_medecin_inconnu_404(client):
+    assert client.delete("/medecins/M99").status_code == 404
+
+
+def test_supprimer_medecin_avec_rendez_vous_409(client):
+    ajouter_medecin(client)
+    rdv = client.post("/rendez-vous", json={"patient_id": "P001", "motif": "Contrôle",
+                                            "creneau_id": premier_creneau_libre(client)}).json()
+    assert client.delete("/medecins/M01").status_code == 409
+    assert client.get("/medecins/M01").status_code == 200  # rien n'a été supprimé
+    client.delete(f"/rendez-vous/{rdv['id']}")             # une fois annulé, on peut supprimer
+    assert client.delete("/medecins/M01").status_code == 204
+
+
+def test_id_de_medecin_jamais_reutilise(client):
+    assert ajouter_medecin(client, "urgences") == "M05"
+    assert client.delete("/medecins/M05").status_code == 204
+    assert ajouter_medecin(client, "urgences") == "M06"

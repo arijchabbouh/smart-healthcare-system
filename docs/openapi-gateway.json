@@ -92,6 +92,44 @@
         }
       }
     },
+    "/api/admin/statistiques": {
+      "get": {
+        "tags": [
+          "Administration"
+        ],
+        "summary": "Statistiques Admin",
+        "description": "La gateway agrège elle-même : l'admin ne reçoit que des nombres (null = service arrêté).",
+        "operationId": "statistiques_admin_api_admin_statistiques_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "type": "object",
+                  "title": "Response Statistiques Admin Api Admin Statistiques Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/rest/{chemin}": {
       "get": {
         "tags": [

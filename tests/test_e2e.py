@@ -16,7 +16,8 @@ GATEWAY = os.getenv("GATEWAY_URL", "http://localhost:8080")
 ENVELOPPE = """<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
   xmlns:cnam="http://cnam.sante.tn/dpi"><soapenv:Body><cnam:verifierDroitsCNAM>
   <cnam:identifiantPatient>P001</cnam:identifiantPatient><cnam:lettreCle>CS</cnam:lettreCle>
-  <cnam:coefficient>1</cnam:coefficient></cnam:verifierDroitsCNAM></soapenv:Body></soapenv:Envelope>"""
+  <cnam:coefficient>1</cnam:coefficient><cnam:lieAPCI>true</cnam:lieAPCI>
+  </cnam:verifierDroitsCNAM></soapenv:Body></soapenv:Envelope>"""
 
 
 @pytest.fixture(scope="session")
@@ -59,7 +60,7 @@ def test_rest_patient_et_rendez_vous(api, patient):
 def test_soap_via_gateway_avec_ws_security(api, medecin):
     r = api.post("/api/soap", content=ENVELOPPE, headers={**medecin, "Content-Type": "text/xml"})
     assert r.status_code == 200
-    assert "<tns:tauxPriseEnCharge>100</tns:tauxPriseEnCharge>" in r.text  # P001 : APCI
+    assert "<tns:tauxPriseEnCharge>100</tns:tauxPriseEnCharge>" in r.text  # P001 : acte lié à l'APCI
     assert "definitions" in api.get("/api/soap?wsdl", headers=medecin).text
 
 
@@ -77,13 +78,29 @@ def test_controle_d_acces(api, patient):
     assert api.post("/api/graphql", headers=patient, json={"query": "{ statistiques { fichesTotal } }"}).status_code == 403
 
 
+def test_chemin_avec_points_refuse(api, patient):
+    for fin in ("P002", "P002/ordonnances", "%2e%2e/urgences"):
+        r = api.get(f"/api/rest/patients/P001/%2e%2e/{fin}", headers=patient)
+        assert r.status_code == 400
+
+
+def test_admin_des_nombres_rien_de_medical(api):
+    admin = jeton(api, "admin", "admin123")
+    stats = api.get("/api/admin/statistiques", headers=admin).json()
+    assert stats["medecins"] == 4 and all(isinstance(n, int) for n in stats.values())
+    for chemin in ("/api/rest/patients/P002", "/api/orchestrateur/workflows", "/api/telemetrie/alertes"):
+        assert api.get(chemin, headers=admin).status_code == 403
+    assert api.post("/api/graphql", headers=admin, json={"query": "{ patients { nom } }"}).status_code == 403
+
+
 def test_workflow_complet_droits_expires(api, medecin):
     """P005 : droits CNAM expirés → refus SOAP, mais ambulance envoyée et fiche « à régulariser »."""
     r = api.post("/api/orchestrateur/workflows/simuler", headers=medecin,
                  json={"patient_id": "P005", "type_alerte": "DETRESSE_RESPIRATOIRE", "valeur": 83})
     wf = r.json()
     assert r.status_code == 201 and wf["statut"] == "TERMINE" and wf["intervention"] == "AMBULANCE"
-    assert [e["statut"] for e in wf["etapes"]] == ["OK", "OK", "REFUS", "OK", "OK"]
+    assert [e["statut"] for e in wf["etapes"]] == ["OK", "OK", "OK", "REFUS", "OK"]
+    assert [e["protocole"] for e in wf["etapes"]] == ["HTTP", "REST", "SOAP", "SOAP", "GraphQL"]
 
     fiche = api.post("/api/graphql", headers=medecin, json={"query": f"""
         {{ ficheUrgence(id: {wf['fiche_id']}) {{ workflowId priseEnCharge droitsOuverts }} }}"""}).json()
@@ -106,3 +123,23 @@ def test_alerte_reelle_du_capteur(api, medecin):
             return
         time.sleep(3)
     pytest.fail("Aucun workflow déclenché par le capteur en 90 s")
+
+
+@pytest.mark.parametrize("type_alerte, debut", [("TACHYCARDIE", "100 %"), ("CHUTE", "80 %")])
+def test_urgence_apci(api, medecin, type_alerte, debut):
+    """P001 (insuffisance cardiaque, filière publique) : 100 % seulement si l'alerte est liée."""
+    wf = api.post("/api/orchestrateur/workflows/simuler", headers=medecin,
+                  json={"patient_id": "P001", "type_alerte": type_alerte, "valeur": 168}).json()
+    assert wf["prise_en_charge"].startswith(debut)
+
+
+def test_admin_ajoute_et_retire_un_medecin(api, medecin):
+    admin = jeton(api, "admin", "admin123")
+    corps = {"nom": "Dr. Test e2e", "specialite": "geriatrie"}
+    assert api.post("/api/rest/medecins", headers=medecin, json=corps).status_code == 403
+    r = api.post("/api/rest/medecins", headers=admin, json=corps)
+    assert r.status_code == 201
+    assert api.post("/api/rest/medecins", headers=admin,
+                    json={**corps, "specialite": "astrologie"}).status_code == 422
+    for attendu in (204, 404):
+        assert api.delete(f"/api/rest/medecins/{r.json()['id']}", headers=admin).status_code == attendu

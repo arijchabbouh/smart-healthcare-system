@@ -3,7 +3,7 @@
 
 const ONGLETS = {
   dossier: "Mon dossier", rdv: "Prendre rendez-vous", tableau: "Tableau de bord",
-  telemetrie: "Télémétrie", cnam: "CNAM", workflow: "Workflow d'urgence", services: "Services",
+  telemetrie: "Télémétrie", cnam: "CNAM", workflow: "Workflow d'urgence", indicateurs: "Indicateurs", services: "Services",
 };
 let session = null;          // { access_token, role, username, patient_id }
 let minuterie = null;        // rafraîchissement automatique de l'onglet affiché
@@ -92,7 +92,7 @@ function afficher(onglet) {
   clearInterval(minuterie);
   const charger = CHARGEURS[onglet];
   charger();
-  if (["telemetrie", "workflow", "tableau", "services"].includes(onglet)) minuterie = setInterval(charger, 3000);
+  if (["telemetrie", "workflow", "tableau", "indicateurs", "services"].includes(onglet)) minuterie = setInterval(charger, 3000);
 }
 
 // ---------- Onglets PATIENT (REST) ----------
@@ -136,7 +136,7 @@ async function reserver(creneauId) {
   } catch (e) { alert(e.message); }
 }
 
-// ---------- Onglets MEDECIN / ADMIN ----------
+// ---------- Onglets MEDECIN ----------
 async function chargerTableau() {
   remplir("stats", async () => {
     const { statistiques: s } = await graphql("{ statistiques { nombrePatients fichesOuvertes fichesTotal patientsParRisque { cle nombre } } }");
@@ -181,6 +181,7 @@ $("form-cnam").addEventListener("submit", async (e) => {
       <cnam:identifiantPatient>${esc(f.get("patient"))}</cnam:identifiantPatient>
       <cnam:lettreCle>${esc(f.get("lettre"))}</cnam:lettreCle>
       <cnam:coefficient>${Number(f.get("coefficient"))}</cnam:coefficient>
+      <cnam:lieAPCI>${f.has("lie-apci")}</cnam:lieAPCI>
     </cnam:verifierDroitsCNAM>
   </soapenv:Body>
 </soapenv:Envelope>`;
@@ -210,11 +211,22 @@ $("form-simulation").addEventListener("submit", async (e) => {
 async function chargerWorkflows() {
   remplir("workflows", async () => tableau(
     [["Id", (w) => esc(w.id)], ["Source", (w) => esc(w.source)], ["Patient", (w) => esc(w.patient_id)],
-     ["Alerte", (w) => esc(w.alerte_message)], ["Statut", (w) => badge(w.statut)],
+     ["Alerte", (w) => esc(w.alerte_message)
+       + (w.alertes_suivantes.length ? `<br><small>+ ${w.alertes_suivantes.length} alerte(s) rattachée(s)</small>` : "")], ["Statut", (w) => badge(w.statut)],
      ["Étapes", (w) => w.etapes.map((e) => `${badge(e.statut)} ${esc(e.protocole)} ${esc(e.operation)} (${e.duree_ms} ms)
         <small>${esc(e.detail)}</small>`).join("<br>")],
      ["Prise en charge", (w) => esc(w.prise_en_charge)]],
     await api("/api/orchestrateur/workflows")));
+}
+
+// ---------- Onglets ADMIN ----------
+async function chargerIndicateurs() {
+  remplir("indicateurs", async () => {
+    const s = await api("/api/admin/statistiques");
+    return tableau([["Indicateur", ([nom]) => esc(nom)], ["Nombre", ([, n]) => n ?? "indisponible"]],
+      [["Médecins", s.medecins], ["Créneaux libres", s.creneaux_libres],
+       ["Rendez-vous confirmés", s.rendez_vous_confirmes], ["Workflows d'urgence", s.workflows_urgence]]);
+  });
 }
 
 async function chargerServices() {
@@ -226,7 +238,7 @@ async function chargerServices() {
 
 const CHARGEURS = {
   dossier: chargerDossier, rdv: chargerCreneaux, tableau: chargerTableau, telemetrie: chargerTelemetrie,
-  cnam: () => {}, workflow: chargerWorkflows, services: chargerServices,
+  cnam: () => {}, workflow: chargerWorkflows, indicateurs: chargerIndicateurs, services: chargerServices,
 };
 
 // Reprendre la session après un rechargement de la page

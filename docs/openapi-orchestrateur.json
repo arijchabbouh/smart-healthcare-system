@@ -355,6 +355,14 @@
             "type": "array",
             "title": "Etapes",
             "default": []
+          },
+          "alertes_suivantes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Alertes Suivantes",
+            "default": []
           }
         },
         "type": "object",

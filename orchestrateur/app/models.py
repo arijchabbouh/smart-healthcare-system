@@ -46,3 +46,4 @@ class Workflow(BaseModel):
     prise_en_charge: Optional[str] = None
     fiche_id: Optional[int] = None
     etapes: list[Etape] = []
+    alertes_suivantes: list[str] = []  # alertes rattachées tant que l'intervention est ouverte
