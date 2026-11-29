@@ -89,7 +89,7 @@ Comptes de démonstration : `medecin` / `medecin123`, `admin` / `admin123`,
 
 > Si `docker compose up` échoue avec « ports are not available … 8080 », un autre programme
 > utilise déjà ce port (par exemple l'écouteur HTTP d'Oracle Database, `TNSLSNR`). Arrêter ce
-> programme, ou publier la gateway sur un autre port de la machine.
+> programme, ou créer un fichier `.env` avec `GATEWAY_PORT=8081` (e2e : `GATEWAY_URL=http://localhost:8081`).
 
 ### Routes de la gateway
 

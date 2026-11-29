@@ -73,7 +73,7 @@ services:
   gateway:
     build: { context: ., dockerfile: gateway/Dockerfile }
     image: smart-healthcare/gateway
-    ports: ["8080:8080"]
+    ports: ["${GATEWAY_PORT:-8080}:8080"]   # autre port local : GATEWAY_PORT dans .env
     environment:
       REST_URL: http://rest-portail:8001
       SOAP_URL: http://soap-cnam:8002

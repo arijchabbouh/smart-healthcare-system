@@ -3,3 +3,4 @@ __pycache__/
 .pytest_cache/
 # code gRPC généré à partir de proto/telemetrie.proto
 generated/
+.env
