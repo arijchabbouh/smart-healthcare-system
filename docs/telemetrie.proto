@@ -1,0 +1,77 @@
+// Contrat gRPC unique de la télémétrie (capteurs IoT et alertes).
+// Chaque service qui parle gRPC génère son code avec :
+//   python scripts/generer_grpc.py <service>/app/generated
+syntax = "proto3";
+
+package telemetrie;
+
+// ---------- Énumérations (la valeur 0 = « non renseigné », règle proto3) ----------
+enum TypeAlerte {
+  TYPE_INCONNU = 0;
+  TACHYCARDIE = 1;            // fréquence cardiaque trop haute
+  BRADYCARDIE = 2;            // fréquence cardiaque trop basse
+  DETRESSE_RESPIRATOIRE = 3;  // SpO2 trop basse
+  CHUTE = 4;                  // chute détectée par l'accéléromètre
+  HYPERTENSION = 5;           // tension systolique trop haute
+  FIEVRE = 6;                 // température trop haute
+}
+
+enum NiveauAlerte {
+  NIVEAU_INCONNU = 0;
+  INFO = 1;
+  ATTENTION = 2;
+  CRITIQUE = 3;
+}
+
+// ---------- Messages ----------
+message Mesure {
+  string patient_id = 1;
+  int64 horodatage_ms = 2;        // millisecondes depuis 1970 (UTC)
+  int32 frequence_cardiaque = 3;  // battements par minute
+  int32 spo2 = 4;                 // saturation en oxygène (%)
+  int32 tension_systolique = 5;   // mmHg
+  int32 tension_diastolique = 6;  // mmHg
+  double temperature = 7;         // °C
+  bool chute_detectee = 8;
+}
+
+message Alerte {
+  string id = 1;
+  string patient_id = 2;
+  TypeAlerte type = 3;
+  NiveauAlerte niveau = 4;
+  double valeur = 5;              // la valeur qui a déclenché l'alerte
+  string message = 6;
+  int64 horodatage_ms = 7;
+}
+
+message BilanEnvoi {              // réponse unique au flux de mesures
+  int32 mesures_recues = 1;
+  int32 alertes_levees = 2;
+}
+
+message FiltreAlertes {
+  NiveauAlerte niveau_minimum = 1;  // NIVEAU_INCONNU = toutes les alertes
+  string patient_id = 2;            // vide = tous les patients
+}
+
+message DemandePatient {
+  string patient_id = 1;
+  int32 limite = 2;                 // nombre maximum d'éléments (0 = 10)
+}
+
+message ListeMesures { repeated Mesure mesures = 1; }
+message ListeAlertes { repeated Alerte alertes = 1; }
+
+// ---------- Service ----------
+service Telemetrie {
+  // Client streaming : le capteur envoie un flux de mesures, le serveur répond une fois
+  rpc EnvoyerMesures (stream Mesure) returns (BilanEnvoi);
+  // Server streaming : le serveur pousse les alertes dès qu'elles sont levées
+  rpc AbonnerAlertes (FiltreAlertes) returns (stream Alerte);
+  // Server streaming : les mesures d'un patient en direct
+  rpc SurveillerPatient (DemandePatient) returns (stream Mesure);
+  // Unaires : lecture de l'historique récent
+  rpc DernieresMesures (DemandePatient) returns (ListeMesures);
+  rpc AlertesRecentes (DemandePatient) returns (ListeAlertes);
+}

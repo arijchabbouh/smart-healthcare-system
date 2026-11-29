@@ -1,0 +1,9 @@
+"""Petit client Zeep pour essayer le service à la main (serveur lancé avant)."""
+from zeep import Client
+from zeep.wsse.username import UsernameToken
+
+client = Client("http://localhost:8002/dpi?wsdl", wsse=UsernameToken("orchestrateur", "cnam2026"))
+
+print(client.service.verifierDroitsCNAM("P001", "CS", 1))
+print(client.service.verifierDroitsCNAM("P005"))
+print(client.service.comparerGaranties("P002", "K", 20, "PUBLIQUE", "REMBOURSEMENT"))

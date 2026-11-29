@@ -1,0 +1,234 @@
+// Client web : tout passe par la gateway (/auth et /api), relayée par nginx.
+"use strict";
+
+const ONGLETS = {
+  dossier: "Mon dossier", rdv: "Prendre rendez-vous", tableau: "Tableau de bord",
+  telemetrie: "Télémétrie", cnam: "CNAM", workflow: "Workflow d'urgence", services: "Services",
+};
+let session = null;          // { access_token, role, username, patient_id }
+let minuterie = null;        // rafraîchissement automatique de l'onglet affiché
+
+const $ = (id) => document.getElementById(id);
+
+// Échappe le texte avant de l'insérer en HTML (protection contre l'injection de code)
+function esc(valeur) {
+  const div = document.createElement("div");
+  div.textContent = valeur ?? "";
+  return div.innerHTML;
+}
+const badge = (texte) => `<span class="badge ${esc(texte)}">${esc(texte)}</span>`;
+const date = (iso) => new Date(iso).toLocaleString("fr-FR");
+
+function tableau(colonnes, lignes) {
+  if (!lignes.length) return "<p class='aide'>Aucune donnée.</p>";
+  const tete = colonnes.map(([titre]) => `<th>${esc(titre)}</th>`).join("");
+  const corps = lignes.map((l) => "<tr>" + colonnes.map(([, f]) => `<td>${f(l)}</td>`).join("") + "</tr>").join("");
+  return `<div class="tableau"><table><thead><tr>${tete}</tr></thead><tbody>${corps}</tbody></table></div>`;
+}
+
+// ---------- Appels à la gateway ----------
+async function api(chemin, options = {}) {
+  const entetes = { ...(options.headers || {}) };
+  if (session) entetes.Authorization = `Bearer ${session.access_token}`;
+  if (options.json !== undefined) {
+    entetes["Content-Type"] = "application/json";
+    options.body = JSON.stringify(options.json);
+  }
+  const reponse = await fetch(chemin, { ...options, headers: entetes });
+  if (reponse.status === 401 && session) { deconnecter(); throw new Error("Session expirée"); }
+  const type = reponse.headers.get("content-type") || "";
+  const contenu = type.includes("json") ? await reponse.json() : await reponse.text();
+  if (!reponse.ok) throw new Error(contenu.detail ? JSON.stringify(contenu.detail) : `Erreur ${reponse.status}`);
+  return contenu;
+}
+
+async function graphql(requete, variables = {}) {
+  const r = await api("/api/graphql", { method: "POST", json: { query: requete, variables } });
+  if (r.errors) throw new Error(r.errors[0].message);
+  return r.data;
+}
+
+// Affiche le résultat d'une fonction asynchrone dans un élément, ou l'erreur
+async function remplir(id, fonction) {
+  try { $(id).innerHTML = await fonction(); }
+  catch (e) { $(id).innerHTML = `<p class="erreur">${esc(e.message)}</p>`; }
+}
+
+// ---------- Connexion ----------
+$("form-connexion").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  try {
+    session = await api("/auth/login", { method: "POST", json: { username: f.get("username"), password: f.get("password") } });
+    sessionStorage.setItem("session", JSON.stringify(session));
+    demarrer();
+  } catch (err) {
+    $("erreur-connexion").textContent = "Identifiants incorrects";
+  }
+});
+
+function deconnecter() {
+  session = null;
+  sessionStorage.removeItem("session");
+  clearInterval(minuterie);
+  $("ecran-app").hidden = true; $("session").hidden = true; $("ecran-connexion").hidden = false;
+}
+$("deconnexion").addEventListener("click", deconnecter);
+
+function demarrer() {
+  $("ecran-connexion").hidden = true; $("ecran-app").hidden = false; $("session").hidden = false;
+  $("qui").textContent = `${session.username} (${session.role})`;
+  const permis = [...document.querySelectorAll("section[data-onglet]")]
+    .filter((s) => s.dataset.roles.split(" ").includes(session.role))
+    .map((s) => s.dataset.onglet);
+  $("onglets").innerHTML = permis.map((o) => `<button data-o="${o}">${ONGLETS[o]}</button>`).join("");
+  $("onglets").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => afficher(b.dataset.o)));
+  afficher(permis[0]);
+}
+
+function afficher(onglet) {
+  document.querySelectorAll("section[data-onglet]").forEach((s) => (s.hidden = s.dataset.onglet !== onglet));
+  $("onglets").querySelectorAll("button").forEach((b) => b.classList.toggle("actif", b.dataset.o === onglet));
+  clearInterval(minuterie);
+  const charger = CHARGEURS[onglet];
+  charger();
+  if (["telemetrie", "workflow", "tableau", "services"].includes(onglet)) minuterie = setInterval(charger, 3000);
+}
+
+// ---------- Onglets PATIENT (REST) ----------
+async function chargerDossier() {
+  const id = session.patient_id;
+  remplir("profil", async () => {
+    const p = await api(`/api/rest/patients/${id}`);
+    return `<p><b>${esc(p.prenom)} ${esc(p.nom)}</b> (${esc(p.id)}), né(e) le ${esc(p.date_naissance)}<br>
+            ${esc(p.telephone)} · ${esc(p.email)} · ${esc(p.adresse)}</p>`;
+  });
+  remplir("ordonnances", async () => tableau(
+    [["Date", (o) => esc(o.date)], ["Médecin", (o) => esc(o.medecin_id)], ["Médicaments", (o) => esc(o.medicaments.join(", "))]],
+    await api(`/api/rest/patients/${id}/ordonnances`)));
+  remplir("mes-rdv", async () => tableau(
+    [["N°", (r) => r.id], ["Créneau", (r) => r.creneau_id], ["Motif", (r) => esc(r.motif)], ["Statut", (r) => badge(r.statut)],
+     ["", (r) => r.statut === "CONFIRME" ? `<button class="secondaire" onclick="annulerRdv(${r.id})">Annuler</button>` : ""]],
+    await api("/api/rest/rendez-vous")));
+}
+
+async function annulerRdv(id) {
+  await api(`/api/rest/rendez-vous/${id}`, { method: "DELETE" });
+  chargerDossier();
+}
+
+async function chargerCreneaux() {
+  remplir("creneaux", async () => {
+    const creneaux = (await api(`/api/rest/creneaux?specialite=${$("specialite").value}`)).slice(0, 12);
+    return tableau([["Date", (c) => date(c.debut)], ["Médecin", (c) => esc(c.medecin_id)],
+                    ["", (c) => `<button onclick="reserver(${c.id})">Réserver</button>`]], creneaux);
+  });
+}
+$("specialite").addEventListener("change", chargerCreneaux);
+
+async function reserver(creneauId) {
+  const motif = prompt("Motif du rendez-vous :", "Consultation de suivi");
+  if (!motif) return;
+  try {
+    await api("/api/rest/rendez-vous", { method: "POST", json: { patient_id: session.patient_id, creneau_id: creneauId, motif } });
+    alert("Rendez-vous confirmé");
+    chargerCreneaux();
+  } catch (e) { alert(e.message); }
+}
+
+// ---------- Onglets MEDECIN / ADMIN ----------
+async function chargerTableau() {
+  remplir("stats", async () => {
+    const { statistiques: s } = await graphql("{ statistiques { nombrePatients fichesOuvertes fichesTotal patientsParRisque { cle nombre } } }");
+    return `<p>${s.nombrePatients} patients · ${s.fichesOuvertes} fiche(s) ouverte(s) sur ${s.fichesTotal} ·
+            ${s.patientsParRisque.map((r) => `${esc(r.cle)} : ${r.nombre}`).join(" · ")}</p>`;
+  });
+  remplir("patients", async () => {
+    const { patients } = await graphql("{ patients { id nom prenom age service niveauRisque pathologies } }");
+    return tableau([["Id", (p) => p.id], ["Patient", (p) => `${esc(p.prenom)} ${esc(p.nom)}`], ["Âge", (p) => p.age],
+                    ["Service", (p) => esc(p.service)], ["Risque", (p) => badge(p.niveauRisque)],
+                    ["Pathologies", (p) => esc(p.pathologies.join(", "))]], patients);
+  });
+  remplir("fiches", async () => {
+    const { fichesUrgence } = await graphql(`{ fichesUrgence { id workflowId patientId alerteMessage intervention
+        detailsIntervention priseEnCharge statut creeLe } }`);
+    return tableau([["N°", (f) => f.id], ["Date", (f) => date(f.creeLe)], ["Patient", (f) => esc(f.patientId)],
+                    ["Alerte", (f) => esc(f.alerteMessage)], ["Intervention", (f) => `${esc(f.intervention)}<br><small>${esc(f.detailsIntervention)}</small>`],
+                    ["Prise en charge", (f) => esc(f.priseEnCharge)], ["Statut", (f) => badge(f.statut)]], fichesUrgence);
+  });
+}
+
+async function chargerTelemetrie() {
+  const id = $("patient-telemetrie").value;
+  remplir("mesures", async () => tableau(
+    [["Heure", (m) => date(m.horodatage)], ["FC (bpm)", (m) => m.frequence_cardiaque], ["SpO2 (%)", (m) => m.spo2],
+     ["Tension", (m) => `${m.tension_systolique}/${m.tension_diastolique}`], ["T (°C)", (m) => m.temperature],
+     ["Chute", (m) => (m.chute_detectee ? badge("CRITIQUE") : "")]],
+    await api(`/api/telemetrie/${id}/mesures?limite=8`)));
+  remplir("alertes", async () => tableau(
+    [["Heure", (a) => date(a.horodatage)], ["Patient", (a) => esc(a.patient_id)], ["Niveau", (a) => badge(a.niveau)], ["Message", (a) => esc(a.message)]],
+    await api("/api/telemetrie/alertes?limite=10")));
+}
+$("patient-telemetrie").addEventListener("change", chargerTelemetrie);
+
+// SOAP : on construit l'enveloppe XML ; la gateway y ajoute l'en-tête WS-Security
+$("form-cnam").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  const requete = `<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:cnam="http://cnam.sante.tn/dpi">
+  <soapenv:Body>
+    <cnam:verifierDroitsCNAM>
+      <cnam:identifiantPatient>${esc(f.get("patient"))}</cnam:identifiantPatient>
+      <cnam:lettreCle>${esc(f.get("lettre"))}</cnam:lettreCle>
+      <cnam:coefficient>${Number(f.get("coefficient"))}</cnam:coefficient>
+    </cnam:verifierDroitsCNAM>
+  </soapenv:Body>
+</soapenv:Envelope>`;
+  const reponse = await fetch("/api/soap", { method: "POST", body: requete,
+    headers: { "Content-Type": "text/xml", Authorization: `Bearer ${session.access_token}` } });
+  const xml = await reponse.text();
+  $("xml-cnam").textContent = `--- Requête (envoyée à la gateway) ---\n${requete}\n\n--- Réponse ---\n${xml}`;
+  const doc = new DOMParser().parseFromString(xml, "text/xml");
+  const champ = (nom) => doc.getElementsByTagNameNS("*", nom)[0]?.textContent ?? "";
+  $("resultat-cnam").innerHTML = champ("faultstring")
+    ? `<p class="erreur">${esc(champ("faultstring"))}</p>`
+    : `<p>${badge(champ("droitsOuverts") === "true" ? "OK" : "REFUS")} ${esc(champ("motif"))}<br>
+       Acte : ${esc(champ("montantActe"))} DT · Taux : ${esc(champ("tauxPriseEnCharge"))} % ·
+       Remboursé : <b>${esc(champ("montantRembourse"))} DT</b> · Fin des droits : ${esc(champ("dateFinDroits"))}</p>`;
+});
+
+$("form-simulation").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  try {
+    await api("/api/orchestrateur/workflows/simuler", { method: "POST",
+      json: { patient_id: f.get("patient_id"), type_alerte: f.get("type_alerte"), valeur: Number(f.get("valeur")) } });
+    chargerWorkflows();
+  } catch (err) { alert(err.message); }
+});
+
+async function chargerWorkflows() {
+  remplir("workflows", async () => tableau(
+    [["Id", (w) => esc(w.id)], ["Source", (w) => esc(w.source)], ["Patient", (w) => esc(w.patient_id)],
+     ["Alerte", (w) => esc(w.alerte_message)], ["Statut", (w) => badge(w.statut)],
+     ["Étapes", (w) => w.etapes.map((e) => `${badge(e.statut)} ${esc(e.protocole)} ${esc(e.operation)} (${e.duree_ms} ms)
+        <small>${esc(e.detail)}</small>`).join("<br>")],
+     ["Prise en charge", (w) => esc(w.prise_en_charge)]],
+    await api("/api/orchestrateur/workflows")));
+}
+
+async function chargerServices() {
+  remplir("etat-services", async () => {
+    const etat = await api("/health");
+    return tableau([["Service", ([n]) => esc(n)], ["État", ([, s]) => badge(s)]], Object.entries(etat.services));
+  });
+}
+
+const CHARGEURS = {
+  dossier: chargerDossier, rdv: chargerCreneaux, tableau: chargerTableau, telemetrie: chargerTelemetrie,
+  cnam: () => {}, workflow: chargerWorkflows, services: chargerServices,
+};
+
+// Reprendre la session après un rechargement de la page
+try { session = JSON.parse(sessionStorage.getItem("session")); } catch { session = null; }
+if (session) demarrer();

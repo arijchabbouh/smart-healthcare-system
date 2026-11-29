@@ -1,0 +1,93 @@
+from decimal import Decimal
+
+import pytest
+from zeep import Client
+from zeep.exceptions import Fault
+from zeep.wsse.username import UsernameToken
+
+
+def test_wsdl_expose_les_4_operations(client):
+    operations = client.service._binding._operations.keys()
+    assert {"verifierDroitsCNAM", "emettreFeuilleDeSoins",
+            "consulterHistorique", "comparerGaranties"} <= set(operations)
+
+
+def test_sans_ws_security_refuse(url):
+    anonyme = Client(f"{url}?wsdl")
+    with pytest.raises(Fault, match="WS-Security"):
+        anonyme.service.verifierDroitsCNAM("P001")
+
+
+def test_mauvais_mot_de_passe_refuse(url):
+    pirate = Client(f"{url}?wsdl", wsse=UsernameToken("orchestrateur", "faux"))
+    with pytest.raises(Fault):
+        pirate.service.verifierDroitsCNAM("P001")
+
+
+def test_droits_apci_100(client):
+    r = client.service.verifierDroitsCNAM("P001", "CS", 1)
+    assert r.droitsOuverts is True
+    assert r.tauxPriseEnCharge == 100
+    assert r.montantRembourse == Decimal("55.000")
+
+
+def test_droits_filiere_80(client):
+    r = client.service.verifierDroitsCNAM("P004", "C", 1)
+    assert r.tauxPriseEnCharge == 80
+    assert r.montantRembourse == Decimal("36.000")  # 80 % de 45 DT
+
+
+def test_droits_expires(client):
+    r = client.service.verifierDroitsCNAM("P005")
+    assert r.droitsOuverts is False
+    assert r.montantRembourse == Decimal("0")
+    assert "expirés" in r.motif
+
+
+def test_patient_inconnu(client):
+    with pytest.raises(Fault, match="P999"):
+        client.service.verifierDroitsCNAM("P999")
+
+
+def test_feuille_de_soins_et_historique(client):
+    f = client.service.emettreFeuilleDeSoins(
+        identifiantPatient="P004", codePrestataire="MED-M01",
+        actes={"Acte": [{"lettreCle": "CS", "coefficient": 1}]},
+        medicaments={"LigneMedicament": [{"codeVignette": "VG-330671", "quantite": 2}]})
+    # CS = 55.000 à 80 % ; Salbutamol 2 × 9.750 = 19.500 à 50 %
+    assert f.montantTotal == Decimal("74.500")
+    assert f.montantRembourse == Decimal("53.750")
+    assert f.ticketModerateur == Decimal("20.750")
+    assert len(f.signature) == 64
+
+    h = client.service.consulterHistorique("P004")
+    assert f.numeroFeuille in [x.numeroFeuille for x in h.feuilles.FeuilleDeSoins]
+    assert "Arythmie (2024)" in h.antecedents.string
+
+
+def test_feuille_refusee_si_droits_expires(client):
+    with pytest.raises(Fault, match="expirés"):
+        client.service.emettreFeuilleDeSoins(
+            identifiantPatient="P005", codePrestataire="MED-M02",
+            actes={"Acte": [{"lettreCle": "C", "coefficient": 1}]})
+
+
+def test_validation_xsd_lettre_cle(client):
+    with pytest.raises(Fault):
+        client.service.emettreFeuilleDeSoins(
+            identifiantPatient="P004", codePrestataire="X",
+            actes={"Acte": [{"lettreCle": "XX", "coefficient": 1}]})
+
+
+def test_comparer_garanties(client):
+    r = client.service.comparerGaranties("P002", "K", 20, "PUBLIQUE", "REMBOURSEMENT")
+    assert r.simulationA.montantRembourse == Decimal("56.000")  # 80 % de 70 DT
+    assert r.simulationB.montantRembourse == Decimal("35.000")  # 50 %
+    assert r.meilleureFiliere == "PUBLIQUE"
+    assert r.ecart == Decimal("21.000")
+
+
+def test_health(url):
+    import urllib.request
+    base = url.rsplit("/", 1)[0]
+    assert b"ok" in urllib.request.urlopen(f"{base}/health").read()

@@ -1,0 +1,102 @@
+# Plateforme Smart Healthcare : lancer tout avec  docker compose up --build
+# Puis ouvrir http://localhost:3000 (client web) ou http://localhost:8080/docs (gateway)
+
+x-sante: &verif-http   # vérification de santé commune aux services HTTP
+  interval: 5s
+  timeout: 3s
+  retries: 10
+
+services:
+  rest-portail:
+    build: { context: ., dockerfile: services/rest-portail/Dockerfile }
+    image: smart-healthcare/rest-portail
+    ports: ["8001:8001"]          # exposé pour le développement (/docs) ; en production, seule la gateway l'est
+    healthcheck:
+      <<: *verif-http
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+
+  soap-cnam:
+    build: { context: ., dockerfile: services/soap-cnam/Dockerfile }
+    image: smart-healthcare/soap-cnam
+    ports: ["8002:8002"]
+    environment:
+      SOAP_USER: orchestrateur
+      SOAP_PASSWORD: cnam2026
+      CNAM_SECRET: secret-demo-cnam
+    healthcheck:
+      <<: *verif-http
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8002/health')"]
+
+  grpc-telemetrie:
+    build: { context: ., dockerfile: services/grpc-telemetrie/Dockerfile }
+    image: smart-healthcare/grpc-telemetrie
+    ports: ["50051:50051"]
+    healthcheck:
+      <<: *verif-http
+      test: ["CMD", "python", "-c", "import grpc; grpc.channel_ready_future(grpc.insecure_channel('localhost:50051')).result(timeout=2)"]
+
+  capteur-virtuel:               # même image que la télémétrie, autre commande
+    image: smart-healthcare/grpc-telemetrie
+    command: ["python", "capteur_virtuel.py"]
+    environment:
+      TELEMETRIE_ADDR: grpc-telemetrie:50051
+      # PATIENT=TYPE@SECONDES : crises programmées pour la démo
+      SCENARIO: P001=TACHYCARDIE@30,P003=CHUTE@60,P005=DETRESSE_RESPIRATOIRE@90
+    depends_on:
+      grpc-telemetrie: { condition: service_healthy }
+
+  graphql-dashboard:
+    build: { context: ., dockerfile: services/graphql-dashboard/Dockerfile }
+    image: smart-healthcare/graphql-dashboard
+    ports: ["8003:8003"]
+    environment:
+      TELEMETRIE_ADDR: grpc-telemetrie:50051
+    healthcheck:
+      <<: *verif-http
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8003/health')"]
+
+  orchestrateur:
+    build: { context: ., dockerfile: orchestrateur/Dockerfile }
+    image: smart-healthcare/orchestrateur
+    ports: ["8004:8004"]
+    environment:
+      TELEMETRIE_ADDR: grpc-telemetrie:50051
+      SOAP_WSDL: http://soap-cnam:8002/dpi?wsdl
+      SOAP_USER: orchestrateur
+      SOAP_PASSWORD: cnam2026
+      REST_URL: http://rest-portail:8001
+      GRAPHQL_URL: http://graphql-dashboard:8003/graphql
+    depends_on:
+      rest-portail: { condition: service_healthy }
+      soap-cnam: { condition: service_healthy }
+      grpc-telemetrie: { condition: service_healthy }
+      graphql-dashboard: { condition: service_healthy }
+    healthcheck:
+      <<: *verif-http
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8004/health')"]
+
+  gateway:
+    build: { context: ., dockerfile: gateway/Dockerfile }
+    image: smart-healthcare/gateway
+    ports: ["8080:8080"]
+    environment:
+      REST_URL: http://rest-portail:8001
+      SOAP_URL: http://soap-cnam:8002
+      GRAPHQL_URL: http://graphql-dashboard:8003
+      ORCHESTRATEUR_URL: http://orchestrateur:8004
+      TELEMETRIE_ADDR: grpc-telemetrie:50051
+      SOAP_USER: orchestrateur
+      SOAP_PASSWORD: cnam2026
+      JWT_SECRET: change-moi-en-production
+    depends_on:
+      orchestrateur: { condition: service_healthy }
+    healthcheck:
+      <<: *verif-http
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health')"]
+
+  web-client:
+    build: { context: web-client }
+    image: smart-healthcare/web-client
+    ports: ["3000:8080"]          # nginx non root écoute sur 8080 dans le conteneur
+    depends_on:
+      gateway: { condition: service_healthy }

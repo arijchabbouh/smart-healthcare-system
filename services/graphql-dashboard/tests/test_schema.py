@@ -1,0 +1,73 @@
+from app import telemetrie
+from tests.conftest import TelemetrieArretee
+
+FICHE = {"patientId": "P001", "workflowId": "WF-0001", "alerteType": "TACHYCARDIE",
+         "alerteMessage": "TACHYCARDIE : 168 bpm", "valeurMesuree": 168, "droitsOuverts": True,
+         "priseEnCharge": "APCI 100 %", "tauxPriseEnCharge": 100,
+         "antecedents": ["Insuffisance cardiaque (2019)"], "intervention": "AMBULANCE"}
+
+CREER = """mutation($f: FicheUrgenceInput!) {
+  creerFicheUrgence(fiche: $f) { id statut patient { nom } }
+}"""
+
+
+def test_health(client):
+    assert client.get("/health").json()["status"] == "ok"
+
+
+def test_dossier_complet_en_une_requete(gql):
+    r = gql('{ patient(id: "P001") { nom niveauRisque traitementEnCours { nom } '
+            'historiqueSoins(type: CONSULTATION) { date } } }')
+    p = r["data"]["patient"]
+    assert p["nom"] == "Ben Salah" and p["niveauRisque"] == "ELEVE"
+    assert len(p["traitementEnCours"]) == 3
+    assert [s["date"] for s in p["historiqueSoins"]] == ["2026-10-14", "2026-06-02"]
+
+
+def test_patient_inconnu_renvoie_null(gql):
+    assert gql('{ patient(id: "P999") { nom } }')["data"]["patient"] is None
+
+
+def test_filtres_patients(gql):
+    ids = lambda r: [p["id"] for p in r["data"]["patients"]]
+    assert ids(gql('{ patients(filtre: {service: "cardiologie"}) { id } }')) == ["P001", "P004"]
+    assert ids(gql('{ patients(filtre: {niveauRisqueMinimum: MOYEN}) { id } }')) == [
+        "P001", "P002", "P003", "P005"]
+    assert ids(gql('{ patients(filtre: {pathologie: "diab"}) { id } }')) == ["P003"]
+
+
+def test_agregation_resume_soins(gql):
+    r = gql('{ patient(id: "P001") { resumeSoins(par: TYPE) { cle nombre coutTotal } } }')
+    assert r["data"]["patient"]["resumeSoins"] == [
+        {"cle": "CONSULTATION", "nombre": 2, "coutTotal": 110.0},
+        {"cle": "EXAMEN", "nombre": 1, "coutTotal": 120.0}]
+
+
+def test_constantes_et_alertes_via_grpc(gql):
+    r = gql('{ patient(id: "P001") { dernieresConstantes { frequenceCardiaque temperature } '
+            'alertesRecentes { type niveau } } }')
+    p = r["data"]["patient"]
+    assert p["dernieresConstantes"] == [{"frequenceCardiaque": 165, "temperature": 36.8}]
+    assert p["alertesRecentes"] == [{"type": "TACHYCARDIE", "niveau": "CRITIQUE"}]
+
+
+def test_telemetrie_arretee_le_dossier_reste_lisible(gql, monkeypatch):
+    monkeypatch.setattr(telemetrie, "stub", TelemetrieArretee())
+    r = gql('{ patient(id: "P001") { nom dernieresConstantes { spo2 } } }')
+    assert r["data"]["patient"] == {"nom": "Ben Salah", "dernieresConstantes": []}
+
+
+def test_mutation_creer_fiche_puis_statistiques(gql):
+    r = gql(CREER, {"f": FICHE})
+    fiche = r["data"]["creerFicheUrgence"]
+    assert fiche["statut"] == "OUVERTE" and fiche["patient"]["nom"] == "Ben Salah"
+
+    stats = gql("{ statistiques { nombrePatients fichesOuvertes fichesTotal } "
+                "fichesUrgence { workflowId } }")["data"]
+    assert stats["statistiques"] == {"nombrePatients": 5, "fichesOuvertes": 1, "fichesTotal": 1}
+    assert stats["fichesUrgence"] == [{"workflowId": "WF-0001"}]
+
+
+def test_mutation_patient_inconnu_erreur(gql):
+    r = gql(CREER, {"f": {**FICHE, "patientId": "P999"}})
+    assert r["data"] is None and "P999" in r["errors"][0]["message"]

@@ -1,0 +1,154 @@
+type Agregat {
+  cle: String!
+  nombre: Int!
+  coutTotal: Float!
+}
+
+type AlerteSante {
+  id: String!
+  type: String!
+  niveau: String!
+  valeur: Float!
+  message: String!
+  horodatage: DateTime!
+}
+
+type ConstanteVitale {
+  horodatage: DateTime!
+  frequenceCardiaque: Int!
+  spo2: Int!
+  tensionSystolique: Int!
+  tensionDiastolique: Int!
+  temperature: Float!
+}
+
+"""Date (isoformat)"""
+scalar Date
+
+"""Date with time (isoformat)"""
+scalar DateTime
+
+type FicheUrgence {
+  id: Int!
+  patientId: String!
+  workflowId: String!
+  alerteType: String!
+  alerteMessage: String!
+  valeurMesuree: Float!
+  droitsOuverts: Boolean
+  priseEnCharge: String!
+  tauxPriseEnCharge: Int!
+  antecedents: [String!]!
+  intervention: String!
+  detailsIntervention: String!
+  statut: StatutFiche!
+  creeLe: DateTime!
+  patient: Patient
+}
+
+input FicheUrgenceInput {
+  patientId: String!
+  workflowId: String!
+  alerteType: String!
+  alerteMessage: String!
+  valeurMesuree: Float!
+  droitsOuverts: Boolean = null
+  priseEnCharge: String! = "Inconnue"
+  tauxPriseEnCharge: Int! = 0
+  antecedents: [String!]! = []
+  intervention: String!
+  detailsIntervention: String! = ""
+}
+
+input FiltrePatients {
+  service: String = null
+  pathologie: String = null
+  niveauRisque: NiveauRisque = null
+  niveauRisqueMinimum: NiveauRisque = null
+}
+
+type Medicament {
+  nom: String!
+  posologie: String!
+}
+
+type Mutation {
+  """Appelée par l'orchestrateur à la fin du workflow d'urgence"""
+  creerFicheUrgence(fiche: FicheUrgenceInput!): FicheUrgence!
+  changerStatutFiche(id: Int!, statut: StatutFiche!): FicheUrgence!
+}
+
+enum NiveauRisque {
+  FAIBLE
+  MOYEN
+  ELEVE
+}
+
+type Patient {
+  id: String!
+  nom: String!
+  prenom: String!
+  age: Int!
+  service: String!
+  pathologies: [String!]!
+  niveauRisque: NiveauRisque!
+
+  """Traitement en cours"""
+  traitementEnCours: [Medicament!]!
+
+  """Dernières constantes vitales (via gRPC, seulement si demandé)"""
+  dernieresConstantes(limite: Int! = 5): [ConstanteVitale!]!
+
+  """Alertes récentes (via gRPC, seulement si demandé)"""
+  alertesRecentes(limite: Int! = 5): [AlerteSante!]!
+
+  """Historique de soins, filtrable"""
+  historiqueSoins(type: TypeSoin = null, depuis: Date = null): [Soin!]!
+
+  """Agrégation de l'historique : le serveur calcule, le client reçoit peu"""
+  resumeSoins(par: Regroupement! = TYPE): [Agregat!]!
+  fichesUrgence: [FicheUrgence!]!
+}
+
+type Query {
+  """Un dossier patient complet, en une seule requête"""
+  patient(id: String!): Patient
+
+  """Filtrage dynamique par service, pathologie ou niveau de risque"""
+  patients(filtre: FiltrePatients = null): [Patient!]!
+  fichesUrgence(statut: StatutFiche = null): [FicheUrgence!]!
+  ficheUrgence(id: Int!): FicheUrgence
+  statistiques: Statistiques!
+}
+
+enum Regroupement {
+  MOIS
+  TYPE
+}
+
+type Soin {
+  date: Date!
+  type: TypeSoin!
+  description: String!
+  cout: Float!
+}
+
+type Statistiques {
+  nombrePatients: Int!
+  patientsParRisque: [Agregat!]!
+  fichesOuvertes: Int!
+  fichesTotal: Int!
+}
+
+enum StatutFiche {
+  OUVERTE
+  PRISE_EN_CHARGE
+  CLOTUREE
+}
+
+enum TypeSoin {
+  CONSULTATION
+  EXAMEN
+  HOSPITALISATION
+  URGENCE
+}

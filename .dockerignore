@@ -1,0 +1,7 @@
+# Exclus du contexte Docker (« **/ » = dans tous les sous-dossiers)
+**/venv
+**/__pycache__
+**/.pytest_cache
+**/generated
+**/tests
+docs

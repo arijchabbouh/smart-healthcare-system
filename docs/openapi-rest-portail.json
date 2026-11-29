@@ -1,0 +1,1077 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Portail Patient & Rendez-vous",
+    "description": "Service REST de la plateforme Smart Healthcare : profil patient, créneaux, rendez-vous, ordonnances et demandes d'urgence.",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/patients/{patient_id}": {
+      "get": {
+        "tags": [
+          "Patients"
+        ],
+        "summary": "Lire Patient",
+        "description": "Consulter le profil d'un patient.",
+        "operationId": "lire_patient_patients__patient_id__get",
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Patient Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Patient"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Patients"
+        ],
+        "summary": "Modifier Patient",
+        "description": "Mettre à jour les coordonnées (seuls les champs envoyés sont modifiés).",
+        "operationId": "modifier_patient_patients__patient_id__put",
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Patient Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatientUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Patient"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/patients/{patient_id}/ordonnances": {
+      "get": {
+        "tags": [
+          "Patients"
+        ],
+        "summary": "Lister Ordonnances",
+        "description": "Historique des ordonnances, de la plus récente à la plus ancienne.",
+        "operationId": "lister_ordonnances_patients__patient_id__ordonnances_get",
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Patient Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Ordonnance"
+                  },
+                  "title": "Response Lister Ordonnances Patients  Patient Id  Ordonnances Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/medecins/{medecin_id}": {
+      "get": {
+        "tags": [
+          "Medecins"
+        ],
+        "summary": "Lire Medecin",
+        "operationId": "lire_medecin_medecins__medecin_id__get",
+        "parameters": [
+          {
+            "name": "medecin_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Medecin Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Medecin"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/medecins": {
+      "get": {
+        "tags": [
+          "Medecins"
+        ],
+        "summary": "Lister Medecins",
+        "operationId": "lister_medecins_medecins_get",
+        "parameters": [
+          {
+            "name": "specialite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Specialite"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Medecin"
+                  },
+                  "title": "Response Lister Medecins Medecins Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/creneaux": {
+      "get": {
+        "tags": [
+          "Créneaux"
+        ],
+        "summary": "Lister Creneaux",
+        "description": "Consulter les créneaux (par défaut, seulement les libres).",
+        "operationId": "lister_creneaux_creneaux_get",
+        "parameters": [
+          {
+            "name": "specialite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Specialite"
+            }
+          },
+          {
+            "name": "jour",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Jour"
+            }
+          },
+          {
+            "name": "disponible",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Disponible"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Creneau"
+                  },
+                  "title": "Response Lister Creneaux Creneaux Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rendez-vous": {
+      "post": {
+        "tags": [
+          "Rendez-vous"
+        ],
+        "summary": "Creer Rendez Vous",
+        "description": "Prendre un rendez-vous sur un créneau libre.",
+        "operationId": "creer_rendez_vous_rendez_vous_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RendezVousCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RendezVous"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Rendez-vous"
+        ],
+        "summary": "Lister Rendez Vous",
+        "description": "Lister les rendez-vous, avec filtre optionnel par patient.",
+        "operationId": "lister_rendez_vous_rendez_vous_get",
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Patient Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RendezVous"
+                  },
+                  "title": "Response Lister Rendez Vous Rendez Vous Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rendez-vous/{rdv_id}": {
+      "get": {
+        "tags": [
+          "Rendez-vous"
+        ],
+        "summary": "Lire Rendez Vous",
+        "operationId": "lire_rendez_vous_rendez_vous__rdv_id__get",
+        "parameters": [
+          {
+            "name": "rdv_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Rdv Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RendezVous"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Rendez-vous"
+        ],
+        "summary": "Deplacer Rendez Vous",
+        "description": "Déplacer un rendez-vous : libère l'ancien créneau et réserve le nouveau.",
+        "operationId": "deplacer_rendez_vous_rendez_vous__rdv_id__put",
+        "parameters": [
+          {
+            "name": "rdv_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Rdv Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RendezVousUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RendezVous"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Rendez-vous"
+        ],
+        "summary": "Annuler Rendez Vous",
+        "description": "Annuler : on garde une trace (statut ANNULE) et on libère le créneau.",
+        "operationId": "annuler_rendez_vous_rendez_vous__rdv_id__delete",
+        "parameters": [
+          {
+            "name": "rdv_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Rdv Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/urgences": {
+      "get": {
+        "tags": [
+          "Urgences"
+        ],
+        "summary": "Lister Urgences",
+        "description": "Les urgences, de la plus récente à la plus ancienne.",
+        "operationId": "lister_urgences_urgences_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Urgence"
+                  },
+                  "type": "array",
+                  "title": "Response Lister Urgences Urgences Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Urgences"
+        ],
+        "summary": "Declencher Urgence",
+        "description": "Appelé par l'orchestrateur : envoie une ambulance ou réserve une consultation urgente.",
+        "operationId": "declencher_urgence_urgences_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UrgenceCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Urgence"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/urgences/{urgence_id}": {
+      "get": {
+        "tags": [
+          "Urgences"
+        ],
+        "summary": "Lire Urgence",
+        "operationId": "lire_urgence_urgences__urgence_id__get",
+        "parameters": [
+          {
+            "name": "urgence_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Urgence Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Urgence"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": [
+          "Supervision"
+        ],
+        "summary": "Health",
+        "description": "Permet à Docker et à la gateway de vérifier que le service est vivant.",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Creneau": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "medecin_id": {
+            "type": "string",
+            "title": "Medecin Id"
+          },
+          "specialite": {
+            "type": "string",
+            "title": "Specialite"
+          },
+          "debut": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Debut"
+          },
+          "disponible": {
+            "type": "boolean",
+            "title": "Disponible",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "medecin_id",
+          "specialite",
+          "debut"
+        ],
+        "title": "Creneau"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "Medecin": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "nom": {
+            "type": "string",
+            "title": "Nom"
+          },
+          "specialite": {
+            "type": "string",
+            "title": "Specialite"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "nom",
+          "specialite"
+        ],
+        "title": "Medecin"
+      },
+      "Ordonnance": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "patient_id": {
+            "type": "string",
+            "title": "Patient Id"
+          },
+          "medecin_id": {
+            "type": "string",
+            "title": "Medecin Id"
+          },
+          "date": {
+            "type": "string",
+            "title": "Date"
+          },
+          "medicaments": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Medicaments"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "patient_id",
+          "medecin_id",
+          "date",
+          "medicaments"
+        ],
+        "title": "Ordonnance"
+      },
+      "Patient": {
+        "properties": {
+          "telephone": {
+            "type": "string",
+            "title": "Telephone"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "adresse": {
+            "type": "string",
+            "title": "Adresse"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "nom": {
+            "type": "string",
+            "title": "Nom"
+          },
+          "prenom": {
+            "type": "string",
+            "title": "Prenom"
+          },
+          "date_naissance": {
+            "type": "string",
+            "title": "Date Naissance"
+          }
+        },
+        "type": "object",
+        "required": [
+          "telephone",
+          "email",
+          "adresse",
+          "id",
+          "nom",
+          "prenom",
+          "date_naissance"
+        ],
+        "title": "Patient"
+      },
+      "PatientUpdate": {
+        "properties": {
+          "telephone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telephone"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "adresse": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adresse"
+          }
+        },
+        "type": "object",
+        "title": "PatientUpdate",
+        "description": "Seules les coordonnées sont modifiables, et toutes sont optionnelles."
+      },
+      "RendezVous": {
+        "properties": {
+          "patient_id": {
+            "type": "string",
+            "title": "Patient Id"
+          },
+          "creneau_id": {
+            "type": "integer",
+            "title": "Creneau Id"
+          },
+          "motif": {
+            "type": "string",
+            "minLength": 3,
+            "title": "Motif"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "statut": {
+            "$ref": "#/components/schemas/StatutRendezVous"
+          }
+        },
+        "type": "object",
+        "required": [
+          "patient_id",
+          "creneau_id",
+          "motif",
+          "id",
+          "statut"
+        ],
+        "title": "RendezVous",
+        "description": "Ce que le serveur renvoie."
+      },
+      "RendezVousCreate": {
+        "properties": {
+          "patient_id": {
+            "type": "string",
+            "title": "Patient Id"
+          },
+          "creneau_id": {
+            "type": "integer",
+            "title": "Creneau Id"
+          },
+          "motif": {
+            "type": "string",
+            "minLength": 3,
+            "title": "Motif"
+          }
+        },
+        "type": "object",
+        "required": [
+          "patient_id",
+          "creneau_id",
+          "motif"
+        ],
+        "title": "RendezVousCreate",
+        "description": "Ce que le client envoie : pas d'id, pas de statut."
+      },
+      "RendezVousUpdate": {
+        "properties": {
+          "creneau_id": {
+            "type": "integer",
+            "title": "Creneau Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "creneau_id"
+        ],
+        "title": "RendezVousUpdate",
+        "description": "Seule modification autorisée : déplacer le rendez-vous."
+      },
+      "StatutRendezVous": {
+        "type": "string",
+        "enum": [
+          "CONFIRME",
+          "ANNULE"
+        ],
+        "title": "StatutRendezVous"
+      },
+      "StatutUrgence": {
+        "type": "string",
+        "enum": [
+          "EN_COURS",
+          "TERMINEE"
+        ],
+        "title": "StatutUrgence"
+      },
+      "TypeUrgence": {
+        "type": "string",
+        "enum": [
+          "AMBULANCE",
+          "CONSULTATION_URGENTE"
+        ],
+        "title": "TypeUrgence"
+      },
+      "Urgence": {
+        "properties": {
+          "patient_id": {
+            "type": "string",
+            "title": "Patient Id"
+          },
+          "type": {
+            "$ref": "#/components/schemas/TypeUrgence"
+          },
+          "motif": {
+            "type": "string",
+            "minLength": 3,
+            "title": "Motif"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "statut": {
+            "$ref": "#/components/schemas/StatutUrgence"
+          },
+          "details": {
+            "type": "string",
+            "title": "Details"
+          },
+          "cree_le": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Cree Le"
+          },
+          "rendez_vous_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rendez Vous Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "patient_id",
+          "type",
+          "motif",
+          "id",
+          "statut",
+          "details",
+          "cree_le"
+        ],
+        "title": "Urgence"
+      },
+      "UrgenceCreate": {
+        "properties": {
+          "patient_id": {
+            "type": "string",
+            "title": "Patient Id"
+          },
+          "type": {
+            "$ref": "#/components/schemas/TypeUrgence"
+          },
+          "motif": {
+            "type": "string",
+            "minLength": 3,
+            "title": "Motif"
+          }
+        },
+        "type": "object",
+        "required": [
+          "patient_id",
+          "type",
+          "motif"
+        ],
+        "title": "UrgenceCreate",
+        "description": "Envoyé par l'orchestrateur lors d'une alerte."
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}

@@ -1,0 +1,374 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Orchestrateur du workflow d'urgence",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "Supervision"
+        ],
+        "summary": "Health",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workflows": {
+      "get": {
+        "tags": [
+          "Workflows"
+        ],
+        "summary": "Lister Workflows",
+        "description": "Historique des workflows, du plus récent au plus ancien, avec chaque étape (statut, durée).",
+        "operationId": "lister_workflows_workflows_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Workflow"
+                  },
+                  "type": "array",
+                  "title": "Response Lister Workflows Workflows Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workflows/{workflow_id}": {
+      "get": {
+        "tags": [
+          "Workflows"
+        ],
+        "summary": "Lire Workflow",
+        "operationId": "lire_workflow_workflows__workflow_id__get",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workflow Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workflow"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workflows/simuler": {
+      "post": {
+        "tags": [
+          "Workflows"
+        ],
+        "summary": "Simuler",
+        "description": "Déclenche le workflow sans capteur (démonstration).\n\nFonction « def » (pas « async ») : FastAPI l'exécute dans un thread, les appels bloquants\nvers les autres services ne gèlent donc pas le serveur.",
+        "operationId": "simuler_workflows_simuler_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DemandeSimulation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workflow"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "DemandeSimulation": {
+        "properties": {
+          "patient_id": {
+            "type": "string",
+            "pattern": "^P\\d{3}$",
+            "title": "Patient Id",
+            "examples": [
+              "P001"
+            ]
+          },
+          "type_alerte": {
+            "$ref": "#/components/schemas/TypeAlerte"
+          },
+          "valeur": {
+            "type": "number",
+            "title": "Valeur",
+            "examples": [
+              168
+            ]
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "patient_id",
+          "type_alerte",
+          "valeur"
+        ],
+        "title": "DemandeSimulation"
+      },
+      "Etape": {
+        "properties": {
+          "numero": {
+            "type": "integer",
+            "title": "Numero"
+          },
+          "protocole": {
+            "type": "string",
+            "title": "Protocole"
+          },
+          "operation": {
+            "type": "string",
+            "title": "Operation"
+          },
+          "statut": {
+            "type": "string",
+            "title": "Statut"
+          },
+          "duree_ms": {
+            "type": "integer",
+            "title": "Duree Ms"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "numero",
+          "protocole",
+          "operation",
+          "statut",
+          "duree_ms"
+        ],
+        "title": "Etape"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "TypeAlerte": {
+        "type": "string",
+        "enum": [
+          "TACHYCARDIE",
+          "BRADYCARDIE",
+          "DETRESSE_RESPIRATOIRE",
+          "CHUTE",
+          "HYPERTENSION",
+          "FIEVRE"
+        ],
+        "title": "TypeAlerte",
+        "description": "Mêmes noms que l'énumération TypeAlerte de proto/telemetrie.proto."
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "Workflow": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "patient_id": {
+            "type": "string",
+            "title": "Patient Id"
+          },
+          "alerte_type": {
+            "type": "string",
+            "title": "Alerte Type"
+          },
+          "alerte_message": {
+            "type": "string",
+            "title": "Alerte Message"
+          },
+          "valeur": {
+            "type": "number",
+            "title": "Valeur"
+          },
+          "statut": {
+            "type": "string",
+            "title": "Statut",
+            "default": "EN_COURS"
+          },
+          "debut": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Debut"
+          },
+          "duree_ms": {
+            "type": "integer",
+            "title": "Duree Ms",
+            "default": 0
+          },
+          "intervention": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intervention"
+          },
+          "prise_en_charge": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prise En Charge"
+          },
+          "fiche_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fiche Id"
+          },
+          "etapes": {
+            "items": {
+              "$ref": "#/components/schemas/Etape"
+            },
+            "type": "array",
+            "title": "Etapes",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "source",
+          "patient_id",
+          "alerte_type",
+          "alerte_message",
+          "valeur",
+          "debut"
+        ],
+        "title": "Workflow"
+      }
+    }
+  }
+}

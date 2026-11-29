@@ -1,0 +1,66 @@
+"""Clients des services appelés par le workflow : SOAP (Zeep), REST et GraphQL (httpx).
+
+Chaque fonction lève une exception si l'appel échoue : c'est le workflow qui décide quoi faire.
+"""
+import os
+from typing import Optional
+
+import httpx
+from zeep import Client
+from zeep.transports import Transport
+from zeep.wsse.username import UsernameToken
+
+SOAP_WSDL = os.getenv("SOAP_WSDL", "http://localhost:8002/dpi?wsdl")
+SOAP_USER = os.getenv("SOAP_USER", "orchestrateur")
+SOAP_PASSWORD = os.getenv("SOAP_PASSWORD", "cnam2026")
+REST_URL = os.getenv("REST_URL", "http://localhost:8001")
+GRAPHQL_URL = os.getenv("GRAPHQL_URL", "http://localhost:8003/graphql")
+DELAI = 5  # secondes maximum par appel
+
+_client_soap: Optional[Client] = None
+
+
+def client_soap() -> Client:
+    """Le WSDL n'est téléchargé qu'au premier appel réussi (le service SOAP peut démarrer après nous)."""
+    global _client_soap
+    if _client_soap is None:
+        _client_soap = Client(SOAP_WSDL, wsse=UsernameToken(SOAP_USER, SOAP_PASSWORD),
+                              transport=Transport(timeout=DELAI, operation_timeout=DELAI))
+    return _client_soap
+
+
+# ---------- SOAP ----------
+def consulter_historique(patient_id: str) -> list[str]:
+    historique = client_soap().service.consulterHistorique(patient_id)
+    return list(historique.antecedents.string) if historique.antecedents else []
+
+
+def verifier_droits(patient_id: str) -> dict:
+    r = client_soap().service.verifierDroitsCNAM(patient_id)
+    return {"droits_ouverts": bool(r.droitsOuverts), "taux": int(r.tauxPriseEnCharge),
+            "motif": r.motif}
+
+
+# ---------- REST ----------
+def declencher_urgence(patient_id: str, type_urgence: str, motif: str) -> dict:
+    r = httpx.post(f"{REST_URL}/urgences", timeout=DELAI,
+                   json={"patient_id": patient_id, "type": type_urgence, "motif": motif})
+    r.raise_for_status()
+    return r.json()
+
+
+# ---------- GraphQL ----------
+MUTATION_FICHE = """
+mutation CreerFiche($fiche: FicheUrgenceInput!) {
+  creerFicheUrgence(fiche: $fiche) { id statut }
+}"""
+
+
+def creer_fiche(fiche: dict) -> dict:
+    r = httpx.post(GRAPHQL_URL, timeout=DELAI,
+                   json={"query": MUTATION_FICHE, "variables": {"fiche": fiche}})
+    r.raise_for_status()
+    corps = r.json()
+    if corps.get("errors"):  # GraphQL répond 200 même en cas d'erreur métier
+        raise RuntimeError(corps["errors"][0]["message"])
+    return corps["data"]["creerFicheUrgence"]

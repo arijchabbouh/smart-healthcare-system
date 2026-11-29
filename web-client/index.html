@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Smart Healthcare</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Smart Healthcare</h1>
+    <div id="session" hidden>
+      <span id="qui"></span>
+      <button id="deconnexion" class="secondaire">Déconnexion</button>
+    </div>
+  </header>
+
+  <!-- Connexion -->
+  <main id="ecran-connexion">
+    <form id="form-connexion" class="carte etroite">
+      <h2>Connexion</h2>
+      <label>Identifiant <input name="username" required autocomplete="username"></label>
+      <label>Mot de passe <input name="password" type="password" required autocomplete="current-password"></label>
+      <button type="submit">Se connecter</button>
+      <p id="erreur-connexion" class="erreur"></p>
+      <p class="aide">Démo : medecin / medecin123 · admin / admin123 · P001 / patient123</p>
+    </form>
+  </main>
+
+  <!-- Application -->
+  <main id="ecran-app" hidden>
+    <nav id="onglets"></nav>
+
+    <!-- PATIENT -->
+    <section data-onglet="dossier" data-roles="PATIENT">
+      <div class="carte"><h2>Mon profil</h2><div id="profil"></div></div>
+      <div class="carte"><h2>Mes ordonnances</h2><div id="ordonnances"></div></div>
+      <div class="carte"><h2>Mes rendez-vous</h2><div id="mes-rdv"></div></div>
+    </section>
+    <section data-onglet="rdv" data-roles="PATIENT">
+      <div class="carte">
+        <h2>Prendre rendez-vous</h2>
+        <label>Spécialité
+          <select id="specialite">
+            <option value="cardiologie">Cardiologie</option>
+            <option value="pneumologie">Pneumologie</option>
+            <option value="geriatrie">Gériatrie</option>
+          </select>
+        </label>
+        <div id="creneaux"></div>
+      </div>
+    </section>
+
+    <!-- MEDECIN / ADMIN -->
+    <section data-onglet="tableau" data-roles="MEDECIN ADMIN">
+      <div class="carte"><h2>Statistiques <small>(GraphQL)</small></h2><div id="stats"></div></div>
+      <div class="carte"><h2>Patients</h2><div id="patients"></div></div>
+      <div class="carte"><h2>Fiches d'urgence</h2><div id="fiches"></div></div>
+    </section>
+    <section data-onglet="telemetrie" data-roles="MEDECIN ADMIN">
+      <div class="carte">
+        <h2>Constantes en direct <small>(gRPC via la gateway, rafraîchi toutes les 3 s)</small></h2>
+        <select id="patient-telemetrie">
+          <option>P001</option><option>P002</option><option>P003</option><option>P004</option><option>P005</option>
+        </select>
+        <div id="mesures"></div>
+      </div>
+      <div class="carte"><h2>Dernières alertes</h2><div id="alertes"></div></div>
+    </section>
+    <section data-onglet="cnam" data-roles="MEDECIN ADMIN">
+      <div class="carte">
+        <h2>Droits CNAM <small>(SOAP, WS-Security ajouté par la gateway)</small></h2>
+        <form id="form-cnam" class="ligne">
+          <select name="patient"><option>P001</option><option>P002</option><option>P003</option><option>P004</option><option>P005</option></select>
+          <select name="lettre"><option>C</option><option>CS</option><option>V</option><option>K</option><option>Z</option><option>B</option></select>
+          <input name="coefficient" type="number" min="1" value="1">
+          <button type="submit">verifierDroitsCNAM</button>
+        </form>
+        <div id="resultat-cnam"></div>
+        <details><summary>Requête et réponse XML</summary><pre id="xml-cnam"></pre></details>
+      </div>
+    </section>
+    <section data-onglet="workflow" data-roles="MEDECIN ADMIN">
+      <div class="carte">
+        <h2>Simuler une alerte</h2>
+        <form id="form-simulation" class="ligne">
+          <select name="patient_id"><option>P001</option><option>P002</option><option>P003</option><option>P004</option><option>P005</option></select>
+          <select name="type_alerte">
+            <option>TACHYCARDIE</option><option>BRADYCARDIE</option><option>DETRESSE_RESPIRATOIRE</option>
+            <option>CHUTE</option><option>HYPERTENSION</option><option>FIEVRE</option>
+          </select>
+          <input name="valeur" type="number" step="any" value="168">
+          <button type="submit">Lancer le workflow</button>
+        </form>
+      </div>
+      <div class="carte"><h2>Workflows <small>(capteur et simulations)</small></h2><div id="workflows"></div></div>
+    </section>
+    <section data-onglet="services" data-roles="MEDECIN ADMIN">
+      <div class="carte"><h2>État des services</h2><div id="etat-services"></div></div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

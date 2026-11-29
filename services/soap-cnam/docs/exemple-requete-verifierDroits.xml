@@ -1,0 +1,20 @@
+<!-- Requête SOAP à envoyer en POST sur http://localhost:8002/dpi (Content-Type: text/xml) -->
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
+                  xmlns:cnam="http://cnam.sante.tn/dpi"
+                  xmlns:wsse="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd">
+  <soapenv:Header>
+    <wsse:Security>
+      <wsse:UsernameToken>
+        <wsse:Username>orchestrateur</wsse:Username>
+        <wsse:Password>cnam2026</wsse:Password>
+      </wsse:UsernameToken>
+    </wsse:Security>
+  </soapenv:Header>
+  <soapenv:Body>
+    <cnam:verifierDroitsCNAM>
+      <cnam:identifiantPatient>P001</cnam:identifiantPatient>
+      <cnam:lettreCle>CS</cnam:lettreCle>
+      <cnam:coefficient>1</cnam:coefficient>
+    </cnam:verifierDroitsCNAM>
+  </soapenv:Body>
+</soapenv:Envelope>
