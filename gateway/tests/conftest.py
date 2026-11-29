@@ -10,7 +10,9 @@ from app import relais, telemetrie
 from app.generated import telemetrie_pb2 as pb2
 from app.main import app
 
-RDV = {1: {"id": 1, "patient_id": "P001"}, 2: {"id": 2, "patient_id": "P002"}}
+RDV = {1: {"id": 1, "patient_id": "P001", "motif": "Contrôle"},
+       2: {"id": 2, "patient_id": "P002", "motif": "Contrôle"},
+       3: {"id": 3, "patient_id": "P001", "motif": "URGENCE : HYPERTENSION : 195 mmHg"}}
 
 
 class FauxServices:

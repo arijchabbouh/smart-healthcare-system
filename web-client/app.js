@@ -108,9 +108,12 @@ async function chargerDossier() {
     await api(`/api/rest/patients/${id}/ordonnances`)));
   remplir("mes-rdv", async () => tableau(
     [["N°", (r) => r.id], ["Créneau", (r) => r.creneau_id], ["Motif", (r) => esc(r.motif)], ["Statut", (r) => badge(r.statut)],
-     ["", (r) => r.statut === "CONFIRME" ? `<button class="secondaire" onclick="annulerRdv(${r.id})">Annuler</button>` : ""]],
+     ["", (r) => annulable(r) ? `<button class="secondaire" onclick="annulerRdv(${r.id})">Annuler</button>` : ""]],
     await api("/api/rest/rendez-vous")));
 }
+
+// Un rendez-vous d'urgence n'est pas annulable par le patient (la gateway le refuse aussi)
+const annulable = (r) => r.statut === "CONFIRME" && !r.motif.startsWith("URGENCE :");
 
 async function annulerRdv(id) {
   await api(`/api/rest/rendez-vous/${id}`, { method: "DELETE" });

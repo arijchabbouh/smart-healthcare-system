@@ -146,3 +146,18 @@ def test_statistiques_reservees_admin(client, entetes, monkeypatch):
     r = client.get("/api/admin/statistiques", headers=entetes("admin"))
     assert r.status_code == 200 and r.json() == {  # des nombres, aucun nom
         "medecins": 2, "creneaux_libres": 2, "rendez_vous_confirmes": 1, "workflows_urgence": None}
+
+
+# ---------- Rendez-vous d'urgence : le patient ne peut ni l'annuler ni le déplacer ----------
+@pytest.mark.parametrize("methode", ["DELETE", "PUT"])
+def test_patient_ne_touche_pas_au_rdv_d_urgence(client, entetes, services, methode):
+    patient = entetes("P001")
+    r = client.request(methode, "/api/rest/rendez-vous/3", headers=patient)
+    assert r.status_code == 403 and "urgence" in r.json()["detail"]
+    assert all(q.method == "GET" for q in services.requetes)  # rien n'a été relayé
+    assert client.get("/api/rest/rendez-vous/3", headers=patient).status_code == 200
+    assert client.request(methode, "/api/rest/rendez-vous/1", headers=patient).status_code == 200
+
+
+def test_medecin_peut_annuler_un_rdv_d_urgence(client, entetes):
+    assert client.delete("/api/rest/rendez-vous/3", headers=entetes("medecin")).status_code == 200

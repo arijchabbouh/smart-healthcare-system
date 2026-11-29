@@ -97,7 +97,7 @@ Comptes de démonstration : `medecin` / `medecin123`, `admin` / `admin123`,
 |---|---|---|
 | `POST /auth/login` | tous | renvoie un JWT (HS256, 2 h) contenant le rôle |
 | `GET /health` | tous | état de la gateway et des 5 services |
-| `/api/rest/...` | PATIENT (ses données seulement), MEDECIN, ADMIN (gestion des médecins, lecture des créneaux) | rest-portail |
+| `/api/rest/...` | PATIENT (ses données seulement ; ne peut ni annuler ni déplacer un RDV d'urgence), MEDECIN, ADMIN (gestion des médecins, lecture des créneaux) | rest-portail |
 | `POST /api/soap` · `GET /api/soap?wsdl` | MEDECIN | soap-cnam (WS-Security ajouté) |
 | `POST /api/graphql` | MEDECIN | graphql-dashboard |
 | `/api/orchestrateur/...` | MEDECIN | orchestrateur |
@@ -137,11 +137,11 @@ Si le fichier `.proto` change : relancer `python scripts/generer_grpc.py <servic
 
 ## Tests
 
-- Tests unitaires de chaque service : `pytest -v` dans son dossier (100 tests au total :
-  REST 17, SOAP 17, gRPC 8, GraphQL 9, orchestrateur 22, gateway 27). Chaque service est testé seul :
+- Tests unitaires de chaque service : `pytest -v` dans son dossier (103 tests au total :
+  REST 17, SOAP 17, gRPC 8, GraphQL 9, orchestrateur 22, gateway 30). Chaque service est testé seul :
   les services qu'il appelle sont remplacés par des faux (sauf SOAP et gRPC, qui lancent leur vrai serveur).
 - Test de bout en bout (plateforme lancée) : `pip install -r tests/requirements.txt` puis
-  `pytest tests/test_e2e.py -v` (12 tests : santé, REST, SOAP via gateway, télémétrie,
+  `pytest tests/test_e2e.py -v` (13 tests : santé, REST, SOAP via gateway, télémétrie,
   contrôle d'accès, workflow complet, alerte réelle du capteur).
 
 ## Documentation technique (`docs/`)
