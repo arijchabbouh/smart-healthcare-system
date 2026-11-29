@@ -29,7 +29,8 @@ th { color: var(--discret); font-weight: 600; font-size: 13px; }
 .erreur { color: var(--alerte); }
 .aide { color: var(--discret); font-size: 13px; }
 .badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; background: var(--bordure); }
-.OK, .ok, .TERMINE { background: #dcf3e3; color: var(--ok); }
+.OK, .ok, .TERMINE, .CLOTUREE { background: #dcf3e3; color: var(--ok); }
 .ECHEC, .indisponible, .CRITIQUE, .erreur-badge { background: #fde2e0; color: var(--alerte); }
-.REFUS, .ATTENTION, .EN_COURS { background: #fdf0d5; color: var(--attention); }
+.SIMULATION { background: #e3e0fb; color: #4a3aa7; }
+.REFUS, .ATTENTION, .EN_COURS, .PRISE_EN_CHARGE { background: #fdf0d5; color: var(--attention); }
 pre { background: var(--fond); padding: 10px; overflow-x: auto; font-size: 12px; white-space: pre-wrap; }

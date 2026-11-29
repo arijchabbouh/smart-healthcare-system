@@ -71,3 +71,31 @@ def test_mutation_creer_fiche_puis_statistiques(gql):
 def test_mutation_patient_inconnu_erreur(gql):
     r = gql(CREER, {"f": {**FICHE, "patientId": "P999"}})
     assert r["data"] is None and "P999" in r["errors"][0]["message"]
+
+
+# ---------- Suivi des fiches ----------
+CHANGER = "mutation($id: Int!, $s: StatutFiche!) { changerStatutFiche(id: $id, statut: $s) { statut } }"
+
+
+def test_fiche_prise_en_charge_puis_cloturee(gql):
+    gql(CREER, {"f": FICHE})
+    for statut in ("PRISE_EN_CHARGE", "CLOTUREE"):
+        r = gql(CHANGER, {"id": 1, "s": statut})
+        assert r["data"]["changerStatutFiche"]["statut"] == statut
+    assert gql("{ statistiques { fichesOuvertes } }")["data"]["statistiques"]["fichesOuvertes"] == 0
+
+
+def test_transitions_interdites(gql):
+    gql(CREER, {"f": FICHE})
+    assert "impossible" in gql(CHANGER, {"id": 1, "s": "CLOTUREE"})["errors"][0]["message"]
+    gql(CHANGER, {"id": 1, "s": "PRISE_EN_CHARGE"})
+    gql(CHANGER, {"id": 1, "s": "CLOTUREE"})
+    assert "impossible" in gql(CHANGER, {"id": 1, "s": "PRISE_EN_CHARGE"})["errors"][0]["message"]
+    assert "introuvable" in gql(CHANGER, {"id": 99, "s": "CLOTUREE"})["errors"][0]["message"]
+
+
+def test_source_de_la_fiche(gql):
+    gql(CREER, {"f": FICHE})
+    gql(CREER, {"f": {**FICHE, "source": "SIMULATION"}})
+    sources = [f["source"] for f in gql("{ fichesUrgence { source } }")["data"]["fichesUrgence"]]
+    assert sorted(sources) == ["CAPTEUR", "SIMULATION"]

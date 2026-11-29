@@ -25,9 +25,36 @@ APCI_LIEES: dict[str, set[str]] = {
     "DETRESSE_RESPIRATOIRE": {"Insuffisance respiratoire chronique"},
 }
 
-# Une intervention est « ouverte » pendant cette durée (en vrai : clôturée par le SAMU)
+# Une intervention est « ouverte » jusqu'à la clôture de sa fiche par le médecin, au plus cette durée
 DUREE_INTERVENTION_S = int(os.getenv("DUREE_INTERVENTION_S", "1800"))
 _verrou = threading.Lock()  # plusieurs alertes peuvent arriver en même temps
+
+
+def couvre(ouverte: Optional[tuple], wf: Workflow) -> bool:
+    """L'intervention ouverte suffit-elle pour cette alerte ? (ni expirée, ni aggravation)"""
+    if ouverte is None or time.monotonic() - ouverte[2] >= DUREE_INTERVENTION_S:
+        return False
+    return ouverte[1] == "AMBULANCE" or wf.intervention != "AMBULANCE"
+
+
+def liberer_si_cloturee(wf: Workflow) -> None:
+    """Le médecin a clôturé la fiche de l'intervention ouverte : la nouvelle alerte compte à part.
+
+    Appel réseau fait hors du verrou, et seulement si l'alerte risque d'être rattachée.
+    """
+    ouverte = data.INTERVENTIONS.get(wf.patient_id)
+    if not couvre(ouverte, wf):
+        return
+    precedent = data.WORKFLOWS[ouverte[0]]
+    if precedent.fiche_id is None:  # fiche pas encore créée, ou création en échec
+        return
+    try:
+        cloturee = clients.fiche_cloturee(precedent.fiche_id)
+    except Exception as erreur:  # statut inconnu : on garde l'intervention ouverte
+        logging.warning("Statut de la fiche %s inconnu : %s", precedent.fiche_id, erreur)
+        return
+    if cloturee:
+        liberer(precedent)
 
 
 def reserver(wf: Workflow) -> Optional[Workflow]:
@@ -37,19 +64,17 @@ def reserver(wf: Workflow) -> Optional[Workflow]:
     """
     with _verrou:  # vérifier, réserver et enregistrer doit être atomique
         ouverte = data.INTERVENTIONS.get(wf.patient_id)
-        if ouverte and time.monotonic() - ouverte[2] < DUREE_INTERVENTION_S:
-            aggravation = wf.intervention == "AMBULANCE" and ouverte[1] != "AMBULANCE"
-            if not aggravation:
-                en_cours = data.WORKFLOWS[ouverte[0]]
-                en_cours.alertes_suivantes.append(wf.alerte_message)
-                return en_cours
+        if couvre(ouverte, wf):
+            en_cours = data.WORKFLOWS[ouverte[0]]
+            en_cours.alertes_suivantes.append(wf.alerte_message)
+            return en_cours
         data.WORKFLOWS[wf.id] = wf
         data.INTERVENTIONS[wf.patient_id] = (wf.id, wf.intervention, time.monotonic())
         return None
 
 
 def liberer(wf: Workflow) -> None:
-    """Après un échec : la prochaine alerte doit pouvoir réessayer."""
+    """Après un échec ou une clôture : la prochaine alerte déclenchera une intervention."""
     with _verrou:
         if data.INTERVENTIONS.get(wf.patient_id, ("",))[0] == wf.id:
             del data.INTERVENTIONS[wf.patient_id]
@@ -86,6 +111,7 @@ def executer_workflow(patient_id: str, type_alerte: str, valeur: float, message:
     if source == "SIMULATION":
         data.WORKFLOWS[wf.id] = wf  # les simulations (formation) restent indépendantes
     else:
+        liberer_si_cloturee(wf)
         en_cours = reserver(wf)
         if en_cours is not None:
             logging.info("Nouvelle alerte pour %s rattachée à %s (intervention déjà ouverte)",
@@ -133,7 +159,7 @@ def executer_workflow(patient_id: str, type_alerte: str, valeur: float, message:
              "alerteMessage": message, "valeurMesuree": valeur, "droitsOuverts": droits_ouverts,
              "priseEnCharge": prise_en_charge, "tauxPriseEnCharge": taux,
              "antecedents": antecedents, "intervention": wf.intervention,
-             "detailsIntervention": details_intervention}
+             "detailsIntervention": details_intervention, "source": source}
     resultat, etape = executer_etape(wf, "GraphQL", "creerFicheUrgence", clients.creer_fiche, fiche)
     if resultat is not None:
         wf.fiche_id = resultat["id"]

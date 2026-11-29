@@ -19,6 +19,8 @@ class FauxServices:
         self.rest_en_panne = False
         self.urgences: list[tuple] = []
         self.fiches: list[dict] = []
+        self.cloturees: set[int] = set()  # fiches clôturées par le médecin
+        self.graphql_en_panne = False
 
     def consulter_historique(self, patient_id):
         if self.soap_en_panne:
@@ -42,11 +44,17 @@ class FauxServices:
         self.fiches.append(fiche)
         return {"id": len(self.fiches), "statut": "OUVERTE"}
 
+    def fiche_cloturee(self, fiche_id):
+        if self.graphql_en_panne:
+            raise ConnectionError("GraphQL injoignable")
+        return fiche_id in self.cloturees
+
 
 @pytest.fixture
 def services(monkeypatch):
     faux = FauxServices()
-    for nom in ("consulter_historique", "verifier_droits", "declencher_urgence", "creer_fiche"):
+    for nom in ("consulter_historique", "verifier_droits", "declencher_urgence", "creer_fiche",
+                "fiche_cloturee"):
         monkeypatch.setattr(clients, nom, getattr(faux, nom))
     return faux
 

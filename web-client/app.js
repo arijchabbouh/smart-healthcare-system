@@ -17,6 +17,7 @@ function esc(valeur) {
   return div.innerHTML;
 }
 const badge = (texte) => `<span class="badge ${esc(texte)}">${esc(texte)}</span>`;
+const badgeSource = (o) => (o.source === "SIMULATION" ? badge("SIMULATION") : esc(o.source));
 const date = (iso) => new Date(iso).toLocaleString("fr-FR");
 
 function tableau(colonnes, lignes) {
@@ -154,11 +155,28 @@ async function chargerTableau() {
   });
   remplir("fiches", async () => {
     const { fichesUrgence } = await graphql(`{ fichesUrgence { id workflowId patientId alerteMessage intervention
-        detailsIntervention priseEnCharge statut creeLe } }`);
-    return tableau([["N°", (f) => f.id], ["Date", (f) => date(f.creeLe)], ["Patient", (f) => esc(f.patientId)],
+        detailsIntervention priseEnCharge source statut creeLe } }`);
+    return tableau([["N°", (f) => f.id], ["Source", badgeSource], ["Date", (f) => date(f.creeLe)], ["Patient", (f) => esc(f.patientId)],
                     ["Alerte", (f) => esc(f.alerteMessage)], ["Intervention", (f) => `${esc(f.intervention)}<br><small>${esc(f.detailsIntervention)}</small>`],
-                    ["Prise en charge", (f) => esc(f.priseEnCharge)], ["Statut", (f) => badge(f.statut)]], fichesUrgence);
+                    ["Prise en charge", (f) => esc(f.priseEnCharge)], ["Statut", (f) => badge(f.statut)],
+                    ["", boutonFiche]], fichesUrgence);
   });
+}
+
+// Étape suivante d'une fiche ; une fiche clôturée n'a plus de bouton
+const ETAPES_FICHE = { OUVERTE: ["PRISE_EN_CHARGE", "Prendre en charge"], PRISE_EN_CHARGE: ["CLOTUREE", "Clôturer"] };
+
+function boutonFiche(f) {
+  if (!ETAPES_FICHE[f.statut]) return "";
+  const [suivant, texte] = ETAPES_FICHE[f.statut];
+  return `<button onclick="changerStatutFiche(${f.id}, '${suivant}')">${texte}</button>`;
+}
+
+async function changerStatutFiche(id, statut) {
+  try {
+    await graphql("mutation($id: Int!, $s: StatutFiche!) { changerStatutFiche(id: $id, statut: $s) { id } }", { id, s: statut });
+  } catch (e) { alert(e.message); }
+  chargerTableau();
 }
 
 async function chargerTelemetrie() {
@@ -213,7 +231,7 @@ $("form-simulation").addEventListener("submit", async (e) => {
 
 async function chargerWorkflows() {
   remplir("workflows", async () => tableau(
-    [["Id", (w) => esc(w.id)], ["Source", (w) => esc(w.source)], ["Patient", (w) => esc(w.patient_id)],
+    [["Id", (w) => esc(w.id)], ["Source", badgeSource], ["Patient", (w) => esc(w.patient_id)],
      ["Alerte", (w) => esc(w.alerte_message)
        + (w.alertes_suivantes.length ? `<br><small>+ ${w.alertes_suivantes.length} alerte(s) rattachée(s)</small>` : "")], ["Statut", (w) => badge(w.statut)],
      ["Étapes", (w) => w.etapes.map((e) => `${badge(e.statut)} ${esc(e.protocole)} ${esc(e.operation)} (${e.duree_ms} ms)

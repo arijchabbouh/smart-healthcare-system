@@ -32,6 +32,16 @@ class StatutFiche(Enum):
     CLOTUREE = "CLOTUREE"
 
 
+# Une fiche avance dans un seul sens : OUVERTE → PRISE_EN_CHARGE → CLOTUREE
+STATUT_SUIVANT = {"OUVERTE": "PRISE_EN_CHARGE", "PRISE_EN_CHARGE": "CLOTUREE"}
+
+
+@strawberry.enum
+class SourceFiche(Enum):
+    CAPTEUR = "CAPTEUR"
+    SIMULATION = "SIMULATION"
+
+
 @strawberry.enum
 class Regroupement(Enum):
     MOIS = "MOIS"
@@ -165,6 +175,7 @@ class FicheUrgence:
     antecedents: list[str]
     intervention: str
     details_intervention: str
+    source: SourceFiche
     statut: StatutFiche
     cree_le: datetime
 
@@ -174,7 +185,8 @@ class FicheUrgence:
 
 
 def fiche_depuis(f: dict) -> FicheUrgence:
-    return FicheUrgence(**{**f, "statut": StatutFiche(f["statut"])})
+    return FicheUrgence(**{**f, "statut": StatutFiche(f["statut"]),
+                           "source": SourceFiche(f["source"])})
 
 
 @strawberry.input
@@ -190,6 +202,7 @@ class FicheUrgenceInput:
     antecedents: list[str] = strawberry.field(default_factory=list)
     intervention: str
     details_intervention: str = ""
+    source: SourceFiche = SourceFiche.CAPTEUR
 
 
 @strawberry.input
@@ -263,6 +276,7 @@ class Mutation:
             raise ValueError(f"Patient {fiche.patient_id} inconnu")
         nouvel_id = max(data.FICHES, default=0) + 1
         enregistrement = {**strawberry.asdict(fiche), "id": nouvel_id, "statut": "OUVERTE",
+                          "source": fiche.source.value,
                           "cree_le": datetime.now(timezone.utc)}
         data.FICHES[nouvel_id] = enregistrement
         # l'urgence entre aussi dans l'historique de soins du patient
@@ -271,10 +285,13 @@ class Mutation:
                            "cout": 0.0})
         return fiche_depuis(enregistrement)
 
-    @strawberry.mutation
+    @strawberry.mutation(description="OUVERTE → PRISE_EN_CHARGE → CLOTUREE")
     def changer_statut_fiche(self, id: int, statut: StatutFiche) -> FicheUrgence:
         if id not in data.FICHES:
             raise ValueError(f"Fiche {id} introuvable")
+        actuel = data.FICHES[id]["statut"]
+        if STATUT_SUIVANT.get(actuel) != statut.value:  # écran pas à jour, double clic…
+            raise ValueError(f"Fiche {id} : passage de {actuel} à {statut.value} impossible")
         data.FICHES[id]["statut"] = statut.value
         return fiche_depuis(data.FICHES[id])
 

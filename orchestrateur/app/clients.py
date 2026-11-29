@@ -57,11 +57,21 @@ mutation CreerFiche($fiche: FicheUrgenceInput!) {
 }"""
 
 
-def creer_fiche(fiche: dict) -> dict:
-    r = httpx.post(GRAPHQL_URL, timeout=DELAI,
-                   json={"query": MUTATION_FICHE, "variables": {"fiche": fiche}})
+def _graphql(requete: str, variables: dict, delai: float = DELAI) -> dict:
+    r = httpx.post(GRAPHQL_URL, timeout=delai, json={"query": requete, "variables": variables})
     r.raise_for_status()
     corps = r.json()
     if corps.get("errors"):  # GraphQL répond 200 même en cas d'erreur métier
         raise RuntimeError(corps["errors"][0]["message"])
-    return corps["data"]["creerFicheUrgence"]
+    return corps["data"]
+
+
+def creer_fiche(fiche: dict) -> dict:
+    return _graphql(MUTATION_FICHE, {"fiche": fiche})["creerFicheUrgence"]
+
+
+def fiche_cloturee(fiche_id: int) -> bool:
+    """Délai court : une alerte attend la réponse."""
+    fiche = _graphql("query($id: Int!) { ficheUrgence(id: $id) { statut } }", {"id": fiche_id},
+                     delai=2)["ficheUrgence"]
+    return fiche is not None and fiche["statut"] == "CLOTUREE"

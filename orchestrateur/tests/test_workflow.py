@@ -145,3 +145,45 @@ def test_apci_liee_au_type_d_alerte(client, services, type_alerte, apci, lie, ta
     simuler(client, type_alerte)
     assert services.lie_apci == [lie]
     assert services.fiches[0]["tauxPriseEnCharge"] == taux
+
+
+# ---------- Clôture de la fiche par le médecin ----------
+def test_fiche_cloturee_libere_l_intervention(client, services):
+    alerte_capteur()
+    alerte_capteur()  # fiche ouverte : rattachée
+    assert len(services.urgences) == 1
+    services.cloturees.add(1)
+    alerte_capteur()  # fiche clôturée : nouvelle intervention
+    alerte_capteur()  # rattachée à la deuxième
+    assert len(services.urgences) == 2
+    second, premier = client.get("/workflows").json()
+    assert len(premier["alertes_suivantes"]) == len(second["alertes_suivantes"]) == 1
+
+
+def test_cloture_d_un_autre_patient_sans_effet(client, services):
+    alerte_capteur()
+    alerte_capteur(patient="P003")
+    services.cloturees.add(2)  # fiche de P003
+    alerte_capteur()
+    assert services.urgences.count(("P001", "AMBULANCE")) == 1
+
+
+def test_cloture_d_une_simulation_sans_effet(client, services):
+    alerte_capteur()           # fiche 1
+    simuler(client)            # fiche 2
+    services.cloturees.add(2)
+    alerte_capteur()
+    assert len(services.urgences) == 2  # 1 capteur + 1 simulation
+
+
+def test_graphql_en_panne_intervention_reste_ouverte(client, services):
+    alerte_capteur()
+    services.graphql_en_panne = True
+    alerte_capteur()
+    assert len(services.urgences) == 1
+
+
+def test_source_transmise_a_la_fiche(client, services):
+    alerte_capteur()
+    simuler(client)
+    assert [f["source"] for f in services.fiches] == ["CAPTEUR", "SIMULATION"]

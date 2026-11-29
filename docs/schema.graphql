@@ -41,6 +41,7 @@ type FicheUrgence {
   antecedents: [String!]!
   intervention: String!
   detailsIntervention: String!
+  source: SourceFiche!
   statut: StatutFiche!
   creeLe: DateTime!
   patient: Patient
@@ -58,6 +59,7 @@ input FicheUrgenceInput {
   antecedents: [String!]! = []
   intervention: String!
   detailsIntervention: String! = ""
+  source: SourceFiche! = CAPTEUR
 }
 
 input FiltrePatients {
@@ -75,6 +77,8 @@ type Medicament {
 type Mutation {
   """Appelée par l'orchestrateur à la fin du workflow d'urgence"""
   creerFicheUrgence(fiche: FicheUrgenceInput!): FicheUrgence!
+
+  """OUVERTE → PRISE_EN_CHARGE → CLOTUREE"""
   changerStatutFiche(id: Int!, statut: StatutFiche!): FicheUrgence!
 }
 
@@ -131,6 +135,11 @@ type Soin {
   type: TypeSoin!
   description: String!
   cout: Float!
+}
+
+enum SourceFiche {
+  CAPTEUR
+  SIMULATION
 }
 
 type Statistiques {

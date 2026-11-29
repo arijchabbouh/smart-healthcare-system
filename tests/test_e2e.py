@@ -165,3 +165,20 @@ def test_patient_annule_son_rdv_au_motif_urgence(api, patient):
         "patient_id": "P001", "creneau_id": creneau, "motif": "URGENCE : test", "urgence": True}).json()
     assert rdv["urgence"] is False
     assert api.delete(f"/api/rest/rendez-vous/{rdv['id']}", headers=patient).status_code == 204
+
+
+def test_suivi_d_une_fiche_de_simulation(api, medecin):
+    wf = api.post("/api/orchestrateur/workflows/simuler", headers=medecin,
+                  json={"patient_id": "P004", "type_alerte": "CHUTE", "valeur": 1}).json()
+    assert wf["source"] == "SIMULATION"
+
+    def gql(requete):
+        return api.post("/api/graphql", headers=medecin, json={"query": requete}).json()
+
+    fiche = gql(f"{{ ficheUrgence(id: {wf['fiche_id']}) {{ source statut }} }}")["data"]["ficheUrgence"]
+    assert fiche == {"source": "SIMULATION", "statut": "OUVERTE"}
+    for statut in ("PRISE_EN_CHARGE", "CLOTUREE"):
+        r = gql(f"mutation {{ changerStatutFiche(id: {wf['fiche_id']}, statut: {statut}) {{ statut }} }}")
+        assert r["data"]["changerStatutFiche"]["statut"] == statut
+    r = gql(f"mutation {{ changerStatutFiche(id: {wf['fiche_id']}, statut: PRISE_EN_CHARGE) {{ statut }} }}")
+    assert "impossible" in r["errors"][0]["message"]  # une fiche clôturée ne se rouvre pas
