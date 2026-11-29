@@ -3,8 +3,10 @@ import os
 
 from spyne import Fault
 
+from .config import secret_obligatoire
+
 WSSE = "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd"
-UTILISATEURS = {os.getenv("SOAP_USER", "orchestrateur"): os.getenv("SOAP_PASSWORD", "cnam2026")}
+UTILISATEURS = {os.getenv("SOAP_USER", "orchestrateur"): secret_obligatoire("SOAP_PASSWORD")}
 
 
 def verifier_ws_security(ctx) -> None:

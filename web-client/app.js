@@ -39,7 +39,11 @@ async function api(chemin, options = {}) {
   if (reponse.status === 401 && session) { deconnecter(); throw new Error("Session expirée"); }
   const type = reponse.headers.get("content-type") || "";
   const contenu = type.includes("json") ? await reponse.json() : await reponse.text();
-  if (!reponse.ok) throw new Error(contenu.detail ? JSON.stringify(contenu.detail) : `Erreur ${reponse.status}`);
+  if (!reponse.ok) {
+    const erreur = new Error(contenu.detail ? JSON.stringify(contenu.detail) : `Erreur ${reponse.status}`);
+    erreur.statut = reponse.status;
+    throw erreur;
+  }
   return contenu;
 }
 
@@ -64,7 +68,8 @@ $("form-connexion").addEventListener("submit", async (e) => {
     sessionStorage.setItem("session", JSON.stringify(session));
     demarrer();
   } catch (err) {
-    $("erreur-connexion").textContent = "Identifiants incorrects";
+    $("erreur-connexion").textContent = err.statut === 429
+      ? "Trop d'essais : réessayez dans 5 minutes" : "Identifiants incorrects";
   }
 });
 

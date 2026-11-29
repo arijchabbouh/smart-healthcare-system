@@ -1,6 +1,10 @@
 """Lance le vrai serveur SOAP dans un thread, et crée un client Zeep (comme l'orchestrateur)."""
+import os
 import threading
 from wsgiref.simple_server import WSGIRequestHandler, make_server
+
+os.environ["SOAP_PASSWORD"] = "mdp-soap-des-tests"  # avant d'importer app
+os.environ["CNAM_SECRET"] = "secret-cnam-des-tests"
 
 import pytest
 from zeep import Client
@@ -24,4 +28,4 @@ def url():
 
 @pytest.fixture(scope="session")
 def client(url):
-    return Client(f"{url}?wsdl", wsse=UsernameToken("orchestrateur", "cnam2026"))
+    return Client(f"{url}?wsdl", wsse=UsernameToken("orchestrateur", os.environ["SOAP_PASSWORD"]))

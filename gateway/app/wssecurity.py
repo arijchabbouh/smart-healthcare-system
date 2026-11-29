@@ -5,9 +5,11 @@ Le mot de passe SOAP reste donc côté serveur : le navigateur ne le connaît ja
 import os
 import xml.etree.ElementTree as ET
 
+from .config import secret_obligatoire
+
 WSSE = "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd"
 SOAP_USER = os.getenv("SOAP_USER", "orchestrateur")
-SOAP_PASSWORD = os.getenv("SOAP_PASSWORD", "cnam2026")
+SOAP_PASSWORD = secret_obligatoire("SOAP_PASSWORD")
 
 ET.register_namespace("wsse", WSSE)
 

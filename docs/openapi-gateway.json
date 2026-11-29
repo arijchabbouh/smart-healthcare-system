@@ -34,6 +34,12 @@
               }
             }
           },
+          "401": {
+            "description": "Identifiants incorrects"
+          },
+          "429": {
+            "description": "Trop d'échecs : réessayer plus tard (Retry-After)"
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -639,6 +645,7 @@
         "properties": {
           "username": {
             "type": "string",
+            "maxLength": 64,
             "title": "Username"
           },
           "password": {

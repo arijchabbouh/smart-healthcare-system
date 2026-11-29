@@ -5,9 +5,9 @@ import xml.etree.ElementTree as ET
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from . import acces, relais, telemetrie
+from . import acces, limite, relais, telemetrie
 from .securite import (administrateur, authentifier, creer_jeton, personnel_soignant,
                        utilisateur_courant)
 from .wssecurity import ajouter_ws_security
@@ -28,7 +28,7 @@ async def identifiant_de_requete(request: Request, call_next):
 
 # ---------- Authentification ----------
 class Identifiants(BaseModel):
-    username: str
+    username: str = Field(max_length=64)
     password: str
 
 
@@ -40,11 +40,18 @@ class Jeton(BaseModel):
     patient_id: str | None = None
 
 
-@app.post("/auth/login", response_model=Jeton, tags=["Authentification"])
+@app.post("/auth/login", response_model=Jeton, tags=["Authentification"],
+          responses={401: {"description": "Identifiants incorrects"},
+                     429: {"description": "Trop d'échecs : réessayer plus tard (Retry-After)"}})
 def login(identifiants: Identifiants):
+    attente = limite.commencer(identifiants.username)
+    if attente:
+        raise HTTPException(status_code=429, detail="Trop d'échecs de connexion, réessayez plus tard",
+                            headers={"Retry-After": str(attente)})
     compte = authentifier(identifiants.username, identifiants.password)
     if compte is None:
         raise HTTPException(status_code=401, detail="Identifiants incorrects")
+    limite.reussir(identifiants.username)
     return Jeton(access_token=creer_jeton(identifiants.username, compte), role=compte["role"],
                  username=identifiants.username, patient_id=compte["patient_id"])
 

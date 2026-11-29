@@ -19,8 +19,8 @@ services:
     image: smart-healthcare/soap-cnam
     environment:
       SOAP_USER: orchestrateur
-      SOAP_PASSWORD: cnam2026
-      CNAM_SECRET: secret-demo-cnam
+      SOAP_PASSWORD: "${SOAP_PASSWORD:?manquant, voir .env.example}"
+      CNAM_SECRET: "${CNAM_SECRET:?manquant, voir .env.example}"
     healthcheck:
       <<: *verif-http
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8002/health')"]
@@ -58,7 +58,7 @@ services:
       TELEMETRIE_ADDR: grpc-telemetrie:50051
       SOAP_WSDL: http://soap-cnam:8002/dpi?wsdl
       SOAP_USER: orchestrateur
-      SOAP_PASSWORD: cnam2026
+      SOAP_PASSWORD: "${SOAP_PASSWORD:?manquant, voir .env.example}"
       REST_URL: http://rest-portail:8001
       GRAPHQL_URL: http://graphql-dashboard:8003/graphql
     depends_on:
@@ -81,8 +81,8 @@ services:
       ORCHESTRATEUR_URL: http://orchestrateur:8004
       TELEMETRIE_ADDR: grpc-telemetrie:50051
       SOAP_USER: orchestrateur
-      SOAP_PASSWORD: cnam2026
-      JWT_SECRET: change-moi-en-production
+      SOAP_PASSWORD: "${SOAP_PASSWORD:?manquant, voir .env.example}"
+      JWT_SECRET: "${JWT_SECRET:?manquant, voir .env.example}"
     depends_on:
       orchestrateur: { condition: service_healthy }
     healthcheck:

@@ -3,6 +3,10 @@
 TestClient est créé sans « with » : le cycle de vie ne tourne pas, donc l'écoute gRPC
 n'est pas lancée pendant les tests.
 """
+import os
+
+os.environ["SOAP_PASSWORD"] = "mdp-soap-des-tests"  # avant d'importer app
+
 import pytest
 from fastapi.testclient import TestClient
 

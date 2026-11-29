@@ -7,6 +7,7 @@ Tout passe par la gateway (http://localhost:8080), comme pour le client web.
 """
 import os
 import time
+import uuid
 
 import httpx
 import pytest
@@ -206,3 +207,9 @@ def test_simulation_sans_effet_reel(api, medecin):
         assert wf["statut"] == "TERMINE"
         assert wf["etapes"][1]["detail"] == "SIMULATION : aucune intervention réelle"
     assert etat() == avant
+
+
+def test_limite_de_connexion(api):
+    nom = f"e2e-{uuid.uuid4().hex[:8]}"  # identifiant inventé : ne bloque aucun vrai compte
+    codes = [api.post("/auth/login", json={"username": nom, "password": "x"}).status_code for _ in range(6)]
+    assert codes == [401] * 5 + [429]

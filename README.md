@@ -69,11 +69,15 @@ Chaque étape est tracée (statut, durée) et consultable dans `GET /workflows`.
   `data.py` de chaque service changerait pour une vraie base.
 - **Sécurité** : JWT et contrôle d'accès par rôle dans la gateway (PATIENT, MEDECIN, ADMIN) ;
   WS-Security (UsernameToken) pour SOAP, ajouté par la gateway pour ne jamais exposer le mot
-  de passe au navigateur ; feuilles de soins signées en HMAC-SHA256.
+  de passe au navigateur ; feuilles de soins signées en HMAC-SHA256 ;
+  mots de passe hachés en bcrypt, secrets dans `.env`, limite des essais de connexion.
 - **Docker** : une image par service (utilisateur non root, couche des dépendances en cache),
   `docker-compose` avec vérifications de santé et ordre de démarrage.
 
 ## Lancer la plateforme
+
+Une seule fois : copier `.env.example` en `.env` (non versionné) et remplir `JWT_SECRET`,
+`SOAP_PASSWORD` et `CNAM_SECRET`. Sans eux, les services refusent de démarrer.
 
 ```bash
 docker compose up --build
@@ -90,7 +94,7 @@ Comptes de démonstration : `medecin` / `medecin123`, `admin` / `admin123`,
 
 > Si `docker compose up` échoue avec « ports are not available … 8080 », un autre programme
 > utilise déjà ce port (par exemple l'écouteur HTTP d'Oracle Database, `TNSLSNR`). Arrêter ce
-> programme, ou créer un fichier `.env` avec `GATEWAY_PORT=8081` (e2e : `GATEWAY_URL=http://localhost:8081`).
+> programme, ou mettre `GATEWAY_PORT=8081` dans `.env` (e2e : `GATEWAY_URL=http://localhost:8081`).
 
 ### Routes de la gateway
 
@@ -105,7 +109,8 @@ Comptes de démonstration : `medecin` / `medecin123`, `admin` / `admin123`,
 | `GET /api/telemetrie/{patient}/mesures`, `/{patient}/alertes`, `/alertes` | MEDECIN | grpc-telemetrie (pont REST → gRPC) |
 | `GET /api/admin/statistiques` | ADMIN | des nombres seulement, aucun nom (agrégés par la gateway) |
 
-Codes d'erreur : 400 chemin invalide (`..`), 401 sans jeton ou jeton invalide, 403 rôle non autorisé, 503 service arrêté.
+Codes d'erreur : 400 chemin invalide (`..`), 401 sans jeton ou jeton invalide, 403 rôle non autorisé,
+429 après 5 échecs de connexion en 5 minutes pour un identifiant (bloqué 5 minutes), 503 service arrêté.
 
 Le capteur virtuel déclenche automatiquement une tachycardie de P001 (30 s), une chute de
 P003 (60 s) et une détresse respiratoire de P005 (90 s, droits CNAM expirés). On peut aussi
@@ -126,6 +131,9 @@ ont besoin du code généré avant leur premier lancement. Depuis la racine, ven
 `python scripts/generer_grpc.py services/grpc-telemetrie/app/generated` (adapter le dossier).
 Le dossier `generated/` n'est pas versionné : les Dockerfiles le génèrent aussi.
 
+`gateway`, `orchestrateur` et `soap-cnam` lisent leurs secrets dans l'environnement : les définir avant
+(PowerShell : `$env:SOAP_PASSWORD = "..."`, etc.).
+
 | Service | Commande (depuis son dossier) |
 |---|---|
 | rest-portail | `uvicorn app.main:app --reload --port 8001` |
@@ -139,11 +147,11 @@ Si le fichier `.proto` change : relancer `python scripts/generer_grpc.py <servic
 
 ## Tests
 
-- Tests unitaires de chaque service : `pytest -v` dans son dossier (118 tests au total :
-  REST 21, SOAP 17, gRPC 8, GraphQL 13, orchestrateur 27, gateway 32). Chaque service est testé seul :
+- Tests unitaires de chaque service : `pytest -v` dans son dossier (146 tests au total :
+  REST 21, SOAP 23, gRPC 8, GraphQL 13, orchestrateur 30, gateway 51). Chaque service est testé seul :
   les services qu'il appelle sont remplacés par des faux (sauf SOAP et gRPC, qui lancent leur vrai serveur).
 - Test de bout en bout (plateforme lancée) : `pip install -r tests/requirements.txt` puis
-  `pytest tests/test_e2e.py -v` (16 tests : santé, REST, SOAP via gateway, télémétrie,
+  `pytest tests/test_e2e.py -v` (17 tests : santé, REST, SOAP via gateway, télémétrie,
   contrôle d'accès, workflow complet, alerte réelle du capteur).
 
 ## Documentation technique (`docs/`)

@@ -1,8 +1,15 @@
+import os
+import pathlib
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+
 import httpx
 import jwt
 import pytest
 
-from app import acces, relais
+from app import acces, limite, relais
+from app.data import UTILISATEURS
 from app.securite import JWT_SECRET
 
 ENVELOPPE = b"""<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
@@ -68,7 +75,7 @@ def test_soap_la_gateway_ajoute_ws_security(client, entetes, services):
     r = client.post("/api/soap", content=ENVELOPPE, headers=entetes("medecin"))
     assert r.status_code == 200
     envoye = services.requetes[-1].content.decode()
-    assert "UsernameToken" in envoye and "cnam2026" in envoye and "P001" in envoye
+    assert "UsernameToken" in envoye and os.environ["SOAP_PASSWORD"] in envoye and "P001" in envoye
     assert client.post("/api/soap", content=b"pas du xml", headers=entetes("medecin")).status_code == 400
 
 
@@ -175,3 +182,75 @@ def test_statistiques_sans_les_simulations(client, entetes, monkeypatch):
     monkeypatch.setattr(relais, "transport", httpx.MockTransport(repondre))
     r = client.get("/api/admin/statistiques", headers=entetes("admin"))
     assert r.json()["workflows_urgence"] == 1
+
+
+# ---------- Mots de passe et limite de connexion ----------
+def essai(client, nom, mot_de_passe):
+    return client.post("/auth/login", json={"username": nom, "password": mot_de_passe})
+
+
+def test_mots_de_passe_haches_en_bcrypt():
+    assert all(c["hachage"].startswith("$2b$12$") for c in UTILISATEURS.values())
+
+
+@pytest.mark.parametrize("nom, mot_de_passe", [
+    ("medecin", "faux"), ("medecin", ""), ("inconnu", "medecin123"),
+    ("medecin", "medecin123" + "x" * 100), ("medecin", "medecin123\0"),
+    ("medecin", UTILISATEURS["medecin"]["hachage"]),  # le hachage n'est pas le mot de passe
+])
+def test_mauvais_mot_de_passe_401(client, nom, mot_de_passe):
+    assert essai(client, nom, mot_de_passe).status_code == 401
+
+
+def test_429_au_6e_essai_meme_avec_le_bon_mot_de_passe(client):
+    assert [essai(client, "medecin", "faux").status_code for _ in range(5)] == [401] * 5
+    r = essai(client, "medecin", "medecin123")
+    assert r.status_code == 429 and 0 < int(r.headers["Retry-After"]) <= 300
+    assert essai(client, "admin", "admin123").status_code == 200  # les autres comptes marchent
+
+
+def test_429_aussi_pour_un_identifiant_inconnu(client):
+    codes = [essai(client, "inconnu", "x").status_code for _ in range(6)]
+    assert codes == [401] * 5 + [429]  # on ne devine pas quels comptes existent
+
+
+def test_connexion_reussie_remet_le_compteur_a_zero(client):
+    for _ in range(2):
+        assert [essai(client, "medecin", "faux").status_code for _ in range(4)] == [401] * 4
+        assert essai(client, "medecin", "medecin123").status_code == 200
+
+
+def test_blocage_termine_apres_5_minutes(client, monkeypatch):
+    for _ in range(5):
+        essai(client, "medecin", "faux")
+    debut = limite.time.monotonic()
+    monkeypatch.setattr(limite.time, "monotonic", lambda: debut + 290)
+    assert essai(client, "medecin", "medecin123").status_code == 429
+    monkeypatch.setattr(limite.time, "monotonic", lambda: debut + 301)
+    assert essai(client, "medecin", "medecin123").status_code == 200
+
+
+def test_echecs_anciens_oublies(client, monkeypatch):
+    for _ in range(4):
+        essai(client, "medecin", "faux")
+    plus_tard = limite.time.monotonic() + 301
+    monkeypatch.setattr(limite.time, "monotonic", lambda: plus_tard)
+    assert [essai(client, "medecin", "faux").status_code for _ in range(2)] == [401, 401]
+
+
+def test_essais_simultanes_ne_depassent_pas_la_limite(client):
+    with ThreadPoolExecutor(12) as groupe:
+        codes = list(groupe.map(lambda _: essai(client, "medecin", "faux").status_code, range(12)))
+    assert codes.count(401) == 5 and codes.count(429) == 7
+
+
+# ---------- Démarrage ----------
+@pytest.mark.parametrize("valeur", [None, "", "   "])
+@pytest.mark.parametrize("nom", ["JWT_SECRET", "SOAP_PASSWORD"])
+def test_demarrage_refuse_sans_secret(nom, valeur):
+    env = {k: v for k, v in os.environ.items() if k != nom}
+    if valeur is not None:
+        env[nom] = valeur
+    r = subprocess.run([sys.executable, "-c", "import app.main"], env=env, capture_output=True,
+                       cwd=pathlib.Path(__file__).parents[1])
+    assert r.returncode != 0 and f"{nom} manquant".encode() in r.stderr

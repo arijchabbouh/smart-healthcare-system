@@ -10,9 +10,11 @@ from zeep import Client
 from zeep.transports import Transport
 from zeep.wsse.username import UsernameToken
 
+from .config import secret_obligatoire
+
 SOAP_WSDL = os.getenv("SOAP_WSDL", "http://localhost:8002/dpi?wsdl")
 SOAP_USER = os.getenv("SOAP_USER", "orchestrateur")
-SOAP_PASSWORD = os.getenv("SOAP_PASSWORD", "cnam2026")
+SOAP_PASSWORD = secret_obligatoire("SOAP_PASSWORD")
 REST_URL = os.getenv("REST_URL", "http://localhost:8001")
 GRAPHQL_URL = os.getenv("GRAPHQL_URL", "http://localhost:8003/graphql")
 DELAI = 5  # secondes maximum par appel

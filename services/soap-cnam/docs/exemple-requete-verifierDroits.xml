@@ -6,7 +6,7 @@
     <wsse:Security>
       <wsse:UsernameToken>
         <wsse:Username>orchestrateur</wsse:Username>
-        <wsse:Password>cnam2026</wsse:Password>
+        <wsse:Password>VALEUR_DE_SOAP_PASSWORD</wsse:Password>
       </wsse:UsernameToken>
     </wsse:Security>
   </soapenv:Header>

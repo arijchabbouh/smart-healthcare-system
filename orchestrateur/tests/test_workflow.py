@@ -1,3 +1,7 @@
+import os
+import pathlib
+import subprocess
+import sys
 import time
 
 import pytest
@@ -188,3 +192,13 @@ def test_simulation_transmise_au_rest_et_a_la_fiche(client, services):
     simuler(client)
     assert services.simulations == [False, True]
     assert [f["simulation"] for f in services.fiches] == [False, True]
+
+
+@pytest.mark.parametrize("valeur", [None, "", "   "])
+def test_demarrage_refuse_sans_secret(valeur):
+    env = {k: v for k, v in os.environ.items() if k != "SOAP_PASSWORD"}
+    if valeur is not None:
+        env["SOAP_PASSWORD"] = valeur
+    r = subprocess.run([sys.executable, "-c", "import app.main"], env=env, capture_output=True,
+                       cwd=pathlib.Path(__file__).parents[1])
+    assert r.returncode != 0 and b"SOAP_PASSWORD manquant" in r.stderr

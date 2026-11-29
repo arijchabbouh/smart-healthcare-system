@@ -1,14 +1,14 @@
 """Règles métier CNAM, indépendantes de SOAP (donc faciles à tester)."""
 import hashlib
 import hmac
-import os
 from datetime import date
 from decimal import Decimal
 from typing import Optional
 
 from . import data
+from .config import secret_obligatoire
 
-SECRET_SIGNATURE = os.getenv("CNAM_SECRET", "secret-demo-cnam").encode()
+SECRET_SIGNATURE = secret_obligatoire("CNAM_SECRET").encode()
 
 
 def droits_ouverts(assure: dict, jour: Optional[date] = None) -> bool:

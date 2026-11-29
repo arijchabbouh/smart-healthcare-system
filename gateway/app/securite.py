@@ -1,18 +1,20 @@
 """Authentification JWT et contrôle d'accès par rôle."""
-import hmac
-import os
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
+import bcrypt
 import jwt
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from .data import UTILISATEURS, empreinte
+from .config import secret_obligatoire
+from .data import UTILISATEURS
 
-JWT_SECRET = os.getenv("JWT_SECRET", "change-moi-en-production")
+JWT_SECRET = secret_obligatoire("JWT_SECRET")
 ALGORITHME = "HS256"
 DUREE = timedelta(hours=2)
+# Vérifié quand l'identifiant n'existe pas : même temps de réponse, on ne devine pas les comptes
+HACHAGE_FACTICE = bcrypt.hashpw(b"compte inexistant", bcrypt.gensalt(12)).decode()
 
 # auto_error=False : on renvoie nous-mêmes 401 (et non 403) quand le jeton manque
 _bearer = HTTPBearer(auto_error=False)
@@ -20,10 +22,12 @@ _bearer = HTTPBearer(auto_error=False)
 
 def authentifier(nom: str, mot_de_passe: str) -> Optional[dict]:
     compte = UTILISATEURS.get(nom)
-    # compare_digest : comparaison en temps constant (pas d'indice pour un attaquant)
-    if compte and hmac.compare_digest(compte["empreinte"], empreinte(mot_de_passe)):
-        return compte
-    return None
+    secret = mot_de_passe.encode()
+    if len(secret) > 72 or b"\0" in secret:  # limites de bcrypt
+        return None
+    hachage = compte["hachage"] if compte else HACHAGE_FACTICE
+    correct = bcrypt.checkpw(secret, hachage.encode())
+    return compte if correct else None
 
 
 def creer_jeton(nom: str, compte: dict) -> str:

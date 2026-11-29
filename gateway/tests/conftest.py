@@ -1,12 +1,16 @@
 """Les services internes sont simulés par un faux transport httpx et un faux stub gRPC."""
 import json
+import os
+
+os.environ["JWT_SECRET"] = "secret-des-tests-uniquement-0123456789"  # avant d'importer app
+os.environ["SOAP_PASSWORD"] = "mdp-soap-des-tests"
 
 import grpc
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app import relais, telemetrie
+from app import limite, relais, telemetrie
 from app.generated import telemetrie_pb2 as pb2
 from app.main import app
 
@@ -54,7 +58,11 @@ def services(monkeypatch):
 
 @pytest.fixture
 def client(services):
+    limite.reinitialiser()
     return TestClient(app)
+
+
+_jetons: dict[str, str] = {}  # bcrypt est lent exprès : une seule connexion par compte
 
 
 @pytest.fixture
@@ -63,8 +71,10 @@ def entetes(client):
     mots_de_passe = {"medecin": "medecin123", "admin": "admin123", "P001": "patient123"}
 
     def obtenir(nom: str) -> dict:
-        r = client.post("/auth/login", json={"username": nom, "password": mots_de_passe[nom]})
-        return {"Authorization": f"Bearer {r.json()['access_token']}"}
+        if nom not in _jetons:
+            r = client.post("/auth/login", json={"username": nom, "password": mots_de_passe[nom]})
+            _jetons[nom] = r.json()["access_token"]
+        return {"Authorization": f"Bearer {_jetons[nom]}"}
     return obtenir
 
 

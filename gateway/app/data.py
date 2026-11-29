@@ -1,16 +1,13 @@
-"""Comptes de démonstration. On ne stocke que l'empreinte SHA-256 du mot de passe, jamais le mot de passe.
+"""Comptes de démonstration : seul le hachage bcrypt (lent et salé) du mot de passe est stocké.
 
-(En production : un algorithme lent et salé comme bcrypt ou argon2, et une vraie base d'utilisateurs.)
+Nouveau hachage : python -c "import bcrypt; print(bcrypt.hashpw(b'...', bcrypt.gensalt(12)).decode())"
 """
-import hashlib
-
-
-def empreinte(mot_de_passe: str) -> str:
-    return hashlib.sha256(mot_de_passe.encode()).hexdigest()
-
 
 UTILISATEURS: dict[str, dict] = {
-    "medecin": {"empreinte": empreinte("medecin123"), "role": "MEDECIN", "patient_id": None},
-    "admin": {"empreinte": empreinte("admin123"), "role": "ADMIN", "patient_id": None},
-    "P001": {"empreinte": empreinte("patient123"), "role": "PATIENT", "patient_id": "P001"},
+    "medecin": {"hachage": "$2b$12$COx.nlJeojpyckYawRjzRuGMLMv9zJMT2pcNVWFd6az52hId4aNnu",
+                "role": "MEDECIN", "patient_id": None},
+    "admin": {"hachage": "$2b$12$UQEqXdbN/.S7dA0FsNmM2ujc6tW/c9/A8QaTkqUWOSueDDDUt83zy",
+              "role": "ADMIN", "patient_id": None},
+    "P001": {"hachage": "$2b$12$uA3wIYCohWghUL8CcByZtOapTyLJuKCo4BbvmWwLRqZlJ6AzMbInm",
+             "role": "PATIENT", "patient_id": "P001"},
 }

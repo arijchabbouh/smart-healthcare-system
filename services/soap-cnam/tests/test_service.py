@@ -1,3 +1,7 @@
+import os
+import pathlib
+import subprocess
+import sys
 from decimal import Decimal
 
 import pytest
@@ -131,3 +135,14 @@ def test_health(url):
 def test_historique_donne_l_apci(client):
     assert client.service.consulterHistorique("P001").apci == "Insuffisance cardiaque"
     assert client.service.consulterHistorique("P004").apci is None
+
+
+@pytest.mark.parametrize("valeur", [None, "", "   "])
+@pytest.mark.parametrize("nom", ["SOAP_PASSWORD", "CNAM_SECRET"])
+def test_demarrage_refuse_sans_secret(nom, valeur):
+    env = {k: v for k, v in os.environ.items() if k != nom}
+    if valeur is not None:
+        env[nom] = valeur
+    r = subprocess.run([sys.executable, "-c", "import app.main"], env=env, capture_output=True,
+                       cwd=pathlib.Path(__file__).parents[1])
+    assert r.returncode != 0 and f"{nom} manquant".encode() in r.stderr
