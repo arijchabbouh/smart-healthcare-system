@@ -113,7 +113,7 @@ async function chargerDossier() {
 }
 
 // Un rendez-vous d'urgence n'est pas annulable par le patient (la gateway le refuse aussi)
-const annulable = (r) => r.statut === "CONFIRME" && !r.motif.startsWith("URGENCE :");
+const annulable = (r) => r.statut === "CONFIRME" && !r.urgence;
 
 async function annulerRdv(id) {
   await api(`/api/rest/rendez-vous/${id}`, { method: "DELETE" });

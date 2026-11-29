@@ -84,6 +84,7 @@ class RendezVous(RendezVousBase):
     """Ce que le serveur renvoie."""
     id: int
     statut: StatutRendezVous
+    urgence: bool = False    # jamais choisi par le client : seul urgences.py le met à True
 
 
 # ---------- Ordonnance ----------

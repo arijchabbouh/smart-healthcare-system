@@ -137,11 +137,11 @@ Si le fichier `.proto` change : relancer `python scripts/generer_grpc.py <servic
 
 ## Tests
 
-- Tests unitaires de chaque service : `pytest -v` dans son dossier (103 tests au total :
-  REST 17, SOAP 17, gRPC 8, GraphQL 9, orchestrateur 22, gateway 30). Chaque service est testé seul :
+- Tests unitaires de chaque service : `pytest -v` dans son dossier (105 tests au total :
+  REST 18, SOAP 17, gRPC 8, GraphQL 9, orchestrateur 22, gateway 31). Chaque service est testé seul :
   les services qu'il appelle sont remplacés par des faux (sauf SOAP et gRPC, qui lancent leur vrai serveur).
 - Test de bout en bout (plateforme lancée) : `pip install -r tests/requirements.txt` puis
-  `pytest tests/test_e2e.py -v` (13 tests : santé, REST, SOAP via gateway, télémétrie,
+  `pytest tests/test_e2e.py -v` (14 tests : santé, REST, SOAP via gateway, télémétrie,
   contrôle d'accès, workflow complet, alerte réelle du capteur).
 
 ## Documentation technique (`docs/`)

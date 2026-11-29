@@ -27,7 +27,7 @@ def declencher_urgence(demande: UrgenceCreate):
         creneau.disponible = False
         rdv = RendezVous(id=data.prochain_id(data.RENDEZ_VOUS), patient_id=patient.id,
                          creneau_id=creneau.id, motif=f"URGENCE : {demande.motif}",
-                         statut=StatutRendezVous.CONFIRME)
+                         statut=StatutRendezVous.CONFIRME, urgence=True)
         data.RENDEZ_VOUS[rdv.id] = rdv
         rendez_vous_id = rdv.id
         details = f"Consultation urgente réservée le {creneau.debut:%d/%m/%Y à %Hh%M}"

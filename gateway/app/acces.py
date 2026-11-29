@@ -10,8 +10,6 @@ from fastapi import HTTPException
 from . import relais
 
 
-MOTIF_URGENCE = "URGENCE :"  # préfixe posé par rest-portail sur les consultations urgentes
-
 # Liste blanche : l'admin gère les médecins et voit les créneaux, rien de médical
 ROUTES_ADMIN = {
     "medecins": {"GET", "POST", "PUT", "DELETE"},
@@ -77,7 +75,7 @@ async def verifier_patient(methode: str, chemin: str, params: dict, corps: bytes
             if rdv["patient_id"] != patient_id:
                 refuser("ce rendez-vous n'est pas le vôtre")
             # ni annuler, ni déplacer (déplacer libérerait aussi le créneau d'urgence)
-            if methode != "GET" and rdv["motif"].startswith(MOTIF_URGENCE):
+            if methode != "GET" and rdv["urgence"]:
                 refuser("un rendez-vous d'urgence ne peut être annulé ou déplacé que par un médecin")
         return params
 

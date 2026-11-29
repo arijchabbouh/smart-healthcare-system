@@ -985,6 +985,11 @@
           },
           "statut": {
             "$ref": "#/components/schemas/StatutRendezVous"
+          },
+          "urgence": {
+            "type": "boolean",
+            "title": "Urgence",
+            "default": false
           }
         },
         "type": "object",

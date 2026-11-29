@@ -150,10 +150,18 @@ def test_patient_ne_peut_pas_annuler_un_rdv_d_urgence(api, patient, medecin):
                   json={"patient_id": "P001", "type_alerte": "HYPERTENSION", "valeur": 195}).json()
     assert wf["intervention"] == "CONSULTATION_URGENTE" and wf["statut"] == "TERMINE"
     rdv = api.get("/api/rest/rendez-vous", headers=patient).json()[-1]
-    assert rdv["motif"].startswith("URGENCE :")
+    assert rdv["urgence"] is True
     chemin = f"/api/rest/rendez-vous/{rdv['id']}"
     assert api.delete(chemin, headers=patient).status_code == 403
     libre = api.get("/api/rest/creneaux", headers=patient).json()[0]["id"]
     assert api.put(chemin, headers=patient, json={"creneau_id": libre}).status_code == 403
     assert api.get(chemin, headers=patient).json()["statut"] == "CONFIRME"
     assert api.delete(chemin, headers=medecin).status_code == 204  # le médecin, lui, peut
+
+
+def test_patient_annule_son_rdv_au_motif_urgence(api, patient):
+    creneau = api.get("/api/rest/creneaux", headers=patient).json()[0]["id"]
+    rdv = api.post("/api/rest/rendez-vous", headers=patient, json={
+        "patient_id": "P001", "creneau_id": creneau, "motif": "URGENCE : test", "urgence": True}).json()
+    assert rdv["urgence"] is False
+    assert api.delete(f"/api/rest/rendez-vous/{rdv['id']}", headers=patient).status_code == 204

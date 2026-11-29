@@ -161,3 +161,8 @@ def test_patient_ne_touche_pas_au_rdv_d_urgence(client, entetes, services, metho
 
 def test_medecin_peut_annuler_un_rdv_d_urgence(client, entetes):
     assert client.delete("/api/rest/rendez-vous/3", headers=entetes("medecin")).status_code == 200
+
+
+def test_le_motif_ne_fait_pas_l_urgence(client, entetes):
+    # RDV 1 : motif « URGENCE : test » écrit par le patient, mais urgence = False → annulable
+    assert client.delete("/api/rest/rendez-vous/1", headers=entetes("P001")).status_code == 200

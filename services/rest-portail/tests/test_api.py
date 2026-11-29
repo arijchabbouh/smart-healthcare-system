@@ -68,7 +68,14 @@ def test_urgence_consultation_cree_un_rendez_vous(client):
                                        "motif": "Palpitations"})
     assert r.status_code == 201
     rdv_id = r.json()["rendez_vous_id"]
-    assert client.get(f"/rendez-vous/{rdv_id}").json()["motif"].startswith("URGENCE")
+    rdv = client.get(f"/rendez-vous/{rdv_id}").json()
+    assert rdv["motif"].startswith("URGENCE") and rdv["urgence"] is True
+
+
+def test_client_ne_choisit_pas_le_champ_urgence(client):
+    r = client.post("/rendez-vous", json={"patient_id": "P001", "motif": "URGENCE : test",
+                                          "creneau_id": premier_creneau_libre(client), "urgence": True})
+    assert r.status_code == 201 and r.json()["urgence"] is False
 
 
 def test_filtre_medecins(client):
