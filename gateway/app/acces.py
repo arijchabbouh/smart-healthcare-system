@@ -42,8 +42,11 @@ def refuser(raison: str):
 
 
 async def verifier_patient(methode: str, chemin: str, params: dict, corps: bytes,
-                           patient_id: str) -> dict:
-    """Lève 403 si la requête touche les données d'un autre patient. Renvoie les paramètres à utiliser."""
+                           patient_id: str, noter=lambda id_: None) -> dict:
+    """Lève 403 si la requête touche les données d'un autre patient. Renvoie les paramètres à utiliser.
+
+    noter(id) signale au journal d'accès le patient visé, même si l'accès est refusé.
+    """
     morceaux = chemin.strip("/").split("/")
     ressource = morceaux[0]
 
@@ -65,6 +68,7 @@ async def verifier_patient(methode: str, chemin: str, params: dict, corps: bytes
                 demande = json.loads(corps or b"{}")
             except ValueError:
                 demande = {}
+            noter(demande.get("patient_id"))
             if demande.get("patient_id") != patient_id:
                 refuser("rendez-vous pour vous uniquement")
             return params
@@ -72,6 +76,7 @@ async def verifier_patient(methode: str, chemin: str, params: dict, corps: bytes
         r = await relais.appeler("rest-portail", "GET", f"/rendez-vous/{morceaux[1]}")
         if r.status_code == 200:
             rdv = r.json()
+            noter(rdv["patient_id"])
             if rdv["patient_id"] != patient_id:
                 refuser("ce rendez-vous n'est pas le vôtre")
             # ni annuler, ni déplacer (déplacer libérerait aussi le créneau d'urgence)

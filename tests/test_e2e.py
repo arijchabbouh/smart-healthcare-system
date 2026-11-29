@@ -213,3 +213,29 @@ def test_limite_de_connexion(api):
     nom = f"e2e-{uuid.uuid4().hex[:8]}"  # identifiant inventé : ne bloque aucun vrai compte
     codes = [api.post("/auth/login", json={"username": nom, "password": "x"}).status_code for _ in range(6)]
     assert codes == [401] * 5 + [429]
+
+
+def test_journal_d_acces(api, medecin, patient):
+    admin = jeton(api, "admin", "admin123")
+    trace = f"e2e-{uuid.uuid4().hex[:8]}"
+
+    def suivi(entete, methode, chemin, **options):
+        return api.request(methode, chemin, headers={**entete, "X-Request-ID": trace}, **options).status_code
+
+    assert suivi(medecin, "GET", "/api/rest/patients/P003") == 200
+    assert suivi(patient, "GET", "/api/rest/patients/P003") == 403
+    assert suivi(medecin, "POST", "/api/graphql", json={"query": "{ patients { nom } }"}) == 200
+    assert suivi(medecin, "POST", "/api/soap", content=ENVELOPPE) == 200
+
+    r = api.get("/api/admin/journal", params={"limite": 500}, headers=admin)
+    lignes = [l for l in r.json() if l["request_id"] == trace][::-1]
+    assert [(l["identifiant"], l["code"], l["patients"]) for l in lignes] == [
+        ("medecin", 200, ["P003"]), ("P001", 403, ["P003"]),
+        ("medecin", 200, ["P001", "P002", "P003", "P004", "P005"]), ("medecin", 200, ["P001"])]
+    assert "Trabelsi" not in r.text and "BPCO" not in r.text  # ni nom, ni contenu médical
+
+    filtre = api.get("/api/admin/journal", params={"patient_id": "P003", "identifiant": "P001"}, headers=admin)
+    assert all(l["identifiant"] == "P001" and "P003" in l["patients"] for l in filtre.json()) and filtre.json()
+    for entete in (medecin, patient):
+        assert api.get("/api/admin/journal", headers=entete).status_code == 403
+    assert api.delete("/api/admin/journal", headers=admin).status_code == 405

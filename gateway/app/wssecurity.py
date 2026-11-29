@@ -31,3 +31,9 @@ def ajouter_ws_security(enveloppe: bytes) -> bytes:
     ET.SubElement(jeton, f"{{{WSSE}}}Username").text = SOAP_USER
     ET.SubElement(jeton, f"{{{WSSE}}}Password").text = SOAP_PASSWORD
     return ET.tostring(racine, encoding="utf-8", xml_declaration=True)
+
+
+def patients_de_l_enveloppe(enveloppe: bytes) -> list[str]:
+    """Les identifiantPatient demandés (pour le journal d'accès)."""
+    return ["".join(e.itertext()).strip() for e in ET.fromstring(enveloppe).iter()
+            if isinstance(e.tag, str) and e.tag.split("}")[-1] == "identifiantPatient"]

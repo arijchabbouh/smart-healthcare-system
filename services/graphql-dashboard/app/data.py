@@ -1,5 +1,7 @@
 """Données fictives du tableau de bord médical (mêmes patients P001 à P005 que les autres services)."""
+from contextvars import ContextVar
 from datetime import date
+from typing import Optional
 
 DOSSIERS: dict[str, dict] = {
     "P001": {"nom": "Ben Salah", "prenom": "Ahmed", "age": 67, "service": "cardiologie",
@@ -36,6 +38,16 @@ SOINS: list[dict] = [dict(s) for s in _SOINS_INITIAUX]
 
 # Fiches d'urgence créées par l'orchestrateur (id → fiche), vide au démarrage
 FICHES: dict[int, dict] = {}
+
+
+# Patients consultés par la requête en cours (journal d'accès de la gateway)
+CONSULTES: ContextVar[Optional[set]] = ContextVar("consultes", default=None)
+
+
+def noter_consultation(patient_id: str) -> None:
+    consultes = CONSULTES.get()
+    if consultes is not None:
+        consultes.add(patient_id)
 
 
 def reinitialiser() -> None:

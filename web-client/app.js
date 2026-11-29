@@ -3,7 +3,7 @@
 
 const ONGLETS = {
   dossier: "Mon dossier", rdv: "Prendre rendez-vous", tableau: "Tableau de bord",
-  telemetrie: "Télémétrie", cnam: "CNAM", workflow: "Workflow d'urgence", indicateurs: "Indicateurs", services: "Services",
+  telemetrie: "Télémétrie", cnam: "CNAM", workflow: "Workflow d'urgence", indicateurs: "Indicateurs", journal: "Journal d'accès", services: "Services",
 };
 let session = null;          // { access_token, role, username, patient_id }
 let minuterie = null;        // rafraîchissement automatique de l'onglet affiché
@@ -255,6 +255,18 @@ async function chargerIndicateurs() {
   });
 }
 
+async function chargerJournal() {
+  remplir("journal", async () => {
+    const filtres = [...new FormData($("form-journal"))].map(([nom, v]) => [nom, v.trim()]).filter(([, v]) => v);
+    const lignes = await api(`/api/admin/journal?${new URLSearchParams(filtres)}`);
+    return tableau([["Date", (l) => date(l.date)], ["Identifiant", (l) => esc(l.identifiant ?? "anonyme")],
+                    ["Rôle", (l) => esc(l.role)], ["Méthode", (l) => esc(l.methode)], ["Chemin", (l) => esc(l.chemin)],
+                    ["Patient(s)", (l) => esc(l.patients.join(", "))], ["Code", (l) => l.code],
+                    ["X-Request-ID", (l) => esc(l.request_id)]], lignes);
+  });
+}
+$("form-journal").addEventListener("submit", (e) => { e.preventDefault(); chargerJournal(); });
+
 async function chargerServices() {
   remplir("etat-services", async () => {
     const etat = await api("/health");
@@ -264,7 +276,7 @@ async function chargerServices() {
 
 const CHARGEURS = {
   dossier: chargerDossier, rdv: chargerCreneaux, tableau: chargerTableau, telemetrie: chargerTelemetrie,
-  cnam: () => {}, workflow: chargerWorkflows, indicateurs: chargerIndicateurs, services: chargerServices,
+  cnam: () => {}, workflow: chargerWorkflows, indicateurs: chargerIndicateurs, journal: chargerJournal, services: chargerServices,
 };
 
 // Reprendre la session après un rechargement de la page

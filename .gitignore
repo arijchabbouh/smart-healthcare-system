@@ -4,3 +4,5 @@ __pycache__/
 # code gRPC généré à partir de proto/telemetrie.proto
 generated/
 .env
+# journal d'accès local
+journal/

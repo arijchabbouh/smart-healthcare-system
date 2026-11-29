@@ -83,6 +83,8 @@ services:
       SOAP_USER: orchestrateur
       SOAP_PASSWORD: "${SOAP_PASSWORD:?manquant, voir .env.example}"
       JWT_SECRET: "${JWT_SECRET:?manquant, voir .env.example}"
+      JOURNAL_FICHIER: /journal/acces.jsonl
+    volumes: ["journal-acces:/journal"]   # conservé quand le conteneur est recréé
     depends_on:
       orchestrateur: { condition: service_healthy }
     healthcheck:
@@ -95,3 +97,6 @@ services:
     ports: ["3000:8080"]          # nginx non root écoute sur 8080 dans le conteneur
     depends_on:
       gateway: { condition: service_healthy }
+
+volumes:
+  journal-acces:

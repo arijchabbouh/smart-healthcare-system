@@ -1,18 +1,30 @@
 """Les services internes sont simulés par un faux transport httpx et un faux stub gRPC."""
 import json
 import os
+import tempfile
 
 os.environ["JWT_SECRET"] = "secret-des-tests-uniquement-0123456789"  # avant d'importer app
 os.environ["SOAP_PASSWORD"] = "mdp-soap-des-tests"
+os.environ["BCRYPT_ROUNDS"] = "4"  # bcrypt rapide : jamais en production
+os.environ["JOURNAL_FICHIER"] = os.path.join(tempfile.mkdtemp(), "acces.jsonl")
 
 import grpc
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app import limite, relais, telemetrie
+from app import journal, limite, relais, telemetrie
+from app.data import UTILISATEURS
 from app.generated import telemetrie_pb2 as pb2
 from app.main import app
+from app.securite import hacher
+
+MOTS_DE_PASSE = {"medecin": "medecin123", "admin": "admin123", "P001": "patient123"}
+
+# Les vrais hachages (12 rounds) sont gardés pour être vérifiés, puis remplacés par des rapides
+HACHAGES_PRODUCTION = {nom: compte["hachage"] for nom, compte in UTILISATEURS.items()}
+for _nom, _mdp in MOTS_DE_PASSE.items():
+    UTILISATEURS[_nom]["hachage"] = hacher(_mdp)
 
 RDV = {1: {"id": 1, "patient_id": "P001", "motif": "URGENCE : test", "urgence": False},
        2: {"id": 2, "patient_id": "P002", "motif": "Contrôle", "urgence": False},
@@ -57,24 +69,19 @@ def services(monkeypatch):
 
 
 @pytest.fixture
-def client(services):
+def client(services, tmp_path, monkeypatch):
     limite.reinitialiser()
+    monkeypatch.setattr(journal, "FICHIER", tmp_path / "acces.jsonl")  # journal vide à chaque test
+    journal.preparer()
     return TestClient(app)
-
-
-_jetons: dict[str, str] = {}  # bcrypt est lent exprès : une seule connexion par compte
 
 
 @pytest.fixture
 def entetes(client):
     """entetes("medecin") → en-tête Authorization avec un vrai jeton obtenu par /auth/login."""
-    mots_de_passe = {"medecin": "medecin123", "admin": "admin123", "P001": "patient123"}
-
     def obtenir(nom: str) -> dict:
-        if nom not in _jetons:
-            r = client.post("/auth/login", json={"username": nom, "password": mots_de_passe[nom]})
-            _jetons[nom] = r.json()["access_token"]
-        return {"Authorization": f"Bearer {_jetons[nom]}"}
+        r = client.post("/auth/login", json={"username": nom, "password": MOTS_DE_PASSE[nom]})
+        return {"Authorization": f"Bearer {r.json()['access_token']}"}
     return obtenir
 
 

@@ -101,6 +101,17 @@
     <section data-onglet="indicateurs" data-roles="ADMIN">
       <div class="carte"><h2>Indicateurs <small>(agrégés par la gateway, sans nom)</small></h2><div id="indicateurs"></div></div>
     </section>
+    <section data-onglet="journal" data-roles="ADMIN">
+      <div class="carte">
+        <h2>Journal d'accès <small>(qui a accédé à quoi ; jamais le contenu médical)</small></h2>
+        <form id="form-journal" class="ligne">
+          <input name="patient_id" placeholder="Patient (P001)">
+          <input name="identifiant" placeholder="Identifiant (medecin)">
+          <button type="submit">Filtrer</button>
+        </form>
+        <div id="journal"></div>
+      </div>
+    </section>
     <section data-onglet="services" data-roles="MEDECIN ADMIN">
       <div class="carte"><h2>État des services</h2><div id="etat-services"></div></div>
     </section>

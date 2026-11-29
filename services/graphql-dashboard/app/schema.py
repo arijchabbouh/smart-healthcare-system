@@ -149,6 +149,7 @@ def patient_depuis(patient_id: str) -> Optional[Patient]:
     d = data.DOSSIERS.get(patient_id)
     if d is None:
         return None
+    data.noter_consultation(patient_id)
     return Patient(id=patient_id, nom=d["nom"], prenom=d["prenom"], age=d["age"],
                    service=d["service"], pathologies=d["pathologies"],
                    niveau_risque=NiveauRisque(d["risque"]))
@@ -179,6 +180,7 @@ class FicheUrgence:
 
 
 def fiche_depuis(f: dict) -> FicheUrgence:
+    data.noter_consultation(f["patient_id"])
     return FicheUrgence(**{**f, "statut": StatutFiche(f["statut"])})
 
 

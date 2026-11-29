@@ -10,7 +10,7 @@ COPY scripts ./scripts
 COPY gateway/app ./app
 RUN python scripts/generer_grpc.py app/generated
 
-RUN useradd --create-home appuser
+RUN useradd --create-home appuser && mkdir /journal && chown appuser /journal && chmod 700 /journal
 USER appuser
 
 EXPOSE 8080

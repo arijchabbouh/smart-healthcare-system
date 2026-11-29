@@ -5,6 +5,8 @@ from typing import Optional
 import httpx
 from fastapi import HTTPException, Request, Response
 
+from . import journal
+
 SERVICES = {
     "rest-portail": os.getenv("REST_URL", "http://localhost:8001"),
     "soap-cnam": os.getenv("SOAP_URL", "http://localhost:8002"),
@@ -37,5 +39,12 @@ async def appeler(service: str, methode: str, chemin: str, request: Optional[Req
 async def relayer(service: str, methode: str, chemin: str, request: Request, **options) -> Response:
     """Appelle le service et renvoie sa réponse telle quelle au client."""
     r = await appeler(service, methode, chemin, request, **options)
+    # patients concernés, pour le journal d'accès (l'en-tête interne n'est pas renvoyé au client)
+    journal.noter_patients(request, *r.headers.get("X-Patients-Consultes", "").split(","))
+    if "json" in r.headers.get("content-type", "") and service != "graphql-dashboard":
+        try:
+            journal.noter_patients_dans(request, r.json())
+        except ValueError:
+            pass
     return Response(content=r.content, status_code=r.status_code,
                     media_type=r.headers.get("content-type"))

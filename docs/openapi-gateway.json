@@ -136,6 +136,93 @@
         ]
       }
     },
+    "/api/admin/journal": {
+      "get": {
+        "tags": [
+          "Administration"
+        ],
+        "summary": "Journal Acces",
+        "description": "Qui a accédé à quoi et quand, jamais le contenu médical. Lecture seule, plus récent d'abord.",
+        "operationId": "journal_acces_api_admin_journal_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Patient Id"
+            }
+          },
+          {
+            "name": "identifiant",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Identifiant"
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limite"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LigneJournal"
+                  },
+                  "title": "Response Journal Acces Api Admin Journal Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/rest/{chemin}": {
       "get": {
         "tags": [
@@ -698,6 +785,71 @@
           "username"
         ],
         "title": "Jeton"
+      },
+      "LigneJournal": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "title": "Date"
+          },
+          "identifiant": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identifiant"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "methode": {
+            "type": "string",
+            "title": "Methode"
+          },
+          "chemin": {
+            "type": "string",
+            "title": "Chemin"
+          },
+          "patients": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Patients"
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code"
+          },
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "identifiant",
+          "role",
+          "methode",
+          "chemin",
+          "patients",
+          "code",
+          "request_id"
+        ],
+        "title": "LigneJournal"
       },
       "ValidationError": {
         "properties": {

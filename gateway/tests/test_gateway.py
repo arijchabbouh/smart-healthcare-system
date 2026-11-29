@@ -4,13 +4,15 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
+import bcrypt
 import httpx
 import jwt
 import pytest
 
-from app import acces, limite, relais
+from app import acces, journal, limite, relais
 from app.data import UTILISATEURS
 from app.securite import JWT_SECRET
+from tests.conftest import HACHAGES_PRODUCTION
 
 ENVELOPPE = b"""<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
   xmlns:cnam="http://cnam.sante.tn/dpi"><soapenv:Body><cnam:verifierDroitsCNAM>
@@ -189,8 +191,16 @@ def essai(client, nom, mot_de_passe):
     return client.post("/auth/login", json={"username": nom, "password": mot_de_passe})
 
 
-def test_mots_de_passe_haches_en_bcrypt():
-    assert all(c["hachage"].startswith("$2b$12$") for c in UTILISATEURS.values())
+def test_mots_de_passe_haches_en_bcrypt_12_rounds_en_production():
+    assert all(h.startswith("$2b$12$") for h in HACHAGES_PRODUCTION.values())
+    assert bcrypt.checkpw(b"medecin123", HACHAGES_PRODUCTION["medecin"].encode())
+
+
+def test_12_rounds_par_defaut():
+    env = {k: v for k, v in os.environ.items() if k != "BCRYPT_ROUNDS"}
+    r = subprocess.run([sys.executable, "-c", "from app import securite; print(securite.HACHAGE_FACTICE)"],
+                       env=env, capture_output=True, cwd=pathlib.Path(__file__).parents[1])
+    assert r.stdout.startswith(b"$2b$12$")
 
 
 @pytest.mark.parametrize("nom, mot_de_passe", [
@@ -254,3 +264,118 @@ def test_demarrage_refuse_sans_secret(nom, valeur):
     r = subprocess.run([sys.executable, "-c", "import app.main"], env=env, capture_output=True,
                        cwd=pathlib.Path(__file__).parents[1])
     assert r.returncode != 0 and f"{nom} manquant".encode() in r.stderr
+
+
+# ---------- Journal d'accès ----------
+def lignes_du_journal(client, entetes, **filtres):
+    r = client.get("/api/admin/journal", params=filtres, headers=entetes("admin"))
+    assert r.status_code == 200
+    return r.json()
+
+
+def test_journal_enregistre_l_acces(client, entetes):
+    client.get("/api/rest/patients/P002/ordonnances?note=secret",
+               headers={**entetes("medecin"), "X-Request-ID": "demo-43"})
+    [ligne] = lignes_du_journal(client, entetes)
+    assert ligne.pop("date").endswith("+00:00")
+    assert ligne == {"identifiant": "medecin", "role": "MEDECIN", "methode": "GET",
+                     "chemin": "/api/rest/patients/P002/ordonnances", "patients": ["P002"],
+                     "code": 200, "request_id": "demo-43"}
+
+
+def test_journal_enregistre_les_refus(client, entetes):
+    patient = entetes("P001")
+    client.get("/api/rest/patients/P002", headers=patient)                  # 403
+    client.get("/api/rest/patients/P001/%2e%2e/P002", headers=patient)      # 400
+    client.get("/api/rest/rendez-vous/2", headers=patient)                  # 403, RDV de P002
+    client.post("/api/graphql", json={"query": "{ x }"}, headers=entetes("admin"))  # 403
+    client.get("/api/rest/patients/P003")                                   # 401, sans jeton
+    lignes = lignes_du_journal(client, entetes)[::-1]
+    assert [(l["identifiant"], l["code"], l["patients"]) for l in lignes] == [
+        ("P001", 403, ["P002"]), ("P001", 400, []), ("P001", 403, ["P002"]),
+        ("admin", 403, []), (None, 401, ["P003"])]
+
+
+@pytest.mark.parametrize("methode, chemin, journalise", [
+    ("GET", "/api/rest/patients/P001", True), ("GET", "/api/rest//patients/P001", True),
+    ("GET", "/api/rest/urgences", True), ("GET", "/api/soap", True), ("POST", "/api/graphql", True),
+    ("GET", "/api/telemetrie/P001/mesures", True), ("GET", "/api/orchestrateur/workflows", True),
+    ("GET", "/api/rest/medecins/%2e%2e/patients/P002", True),
+    ("GET", "/api/rest/medecins", False), ("GET", "/api/rest/creneaux", False), ("GET", "/health", False),
+])
+def test_journal_routes_concernees(client, entetes, methode, chemin, journalise):
+    client.request(methode, chemin, headers=entetes("medecin"))
+    assert len(lignes_du_journal(client, entetes)) == journalise
+
+
+def test_journal_patient_soap_et_telemetrie(client, entetes):
+    client.post("/api/soap", content=ENVELOPPE, headers=entetes("medecin"))
+    client.get("/api/telemetrie/P003/mesures", headers=entetes("medecin"))
+    assert [l["patients"] for l in lignes_du_journal(client, entetes)] == [["P003"], ["P001"]]
+
+
+def test_journal_patients_declares_par_graphql(client, entetes, monkeypatch):
+    def repondre(requete):
+        return httpx.Response(200, json={"data": {}}, headers={"X-Patients-Consultes": "P002,P004"})
+    monkeypatch.setattr(relais, "transport", httpx.MockTransport(repondre))
+    r = client.post("/api/graphql", json={"query": "{ patients { nom } }"}, headers=entetes("medecin"))
+    assert "X-Patients-Consultes" not in r.headers  # interne
+    assert lignes_du_journal(client, entetes)[0]["patients"] == ["P002", "P004"]
+
+
+def test_journal_patients_dans_la_reponse(client, entetes, monkeypatch):
+    def repondre(requete):
+        return httpx.Response(200, json=[{"patient_id": "P005"}, {"patient_id": "P001"}, {"patient_id": "x"}])
+    monkeypatch.setattr(relais, "transport", httpx.MockTransport(repondre))
+    client.get("/api/orchestrateur/workflows", headers=entetes("medecin"))
+    assert lignes_du_journal(client, entetes)[0]["patients"] == ["P001", "P005"]
+
+
+def test_journal_sans_secret_ni_corps(client, entetes):
+    entete = entetes("medecin")
+    client.post("/api/graphql", json={"query": "{ motSecret }"}, headers=entete)
+    client.post("/api/soap", content=ENVELOPPE, headers=entete)
+    client.get("/api/rest/patients/P001", params={"jeton": "abc-secret"},
+               headers={**entete, "X-Request-ID": entete["Authorization"]})  # jeton glissé dans l'en-tête
+    texte = journal.FICHIER.read_text(encoding="utf-8")
+    assert len(texte.splitlines()) == 3
+    for interdit in ("motSecret", "abc-secret", "Bearer", entete["Authorization"].split()[1],
+                     os.environ["SOAP_PASSWORD"], "medecin123", "verifierDroitsCNAM"):
+        assert interdit not in texte
+
+
+def test_journal_pas_de_fausse_ligne(client, entetes):
+    client.get("/api/rest/patients/P001%0A%7B%22identifiant%22%3A%22admin%22%7D", headers=entetes("medecin"))
+    assert len(journal.FICHIER.read_text(encoding="utf-8").splitlines()) == 1
+
+
+def test_journal_filtres_et_ordre(client, entetes):
+    for nom, pid in (("medecin", "P001"), ("medecin", "P002"), ("P001", "P001")):
+        client.get(f"/api/rest/patients/{pid}", headers=entetes(nom))
+    qui = lambda **f: [(l["identifiant"], l["patients"][0]) for l in lignes_du_journal(client, entetes, **f)]
+    assert qui() == [("P001", "P001"), ("medecin", "P002"), ("medecin", "P001")]  # récent d'abord
+    assert qui(patient_id="P001") == [("P001", "P001"), ("medecin", "P001")]
+    assert qui(identifiant="medecin") == [("medecin", "P002"), ("medecin", "P001")]
+    assert qui(patient_id="P002", identifiant="P001") == []
+    assert qui(limite=1) == [("P001", "P001")]
+    assert client.get("/api/admin/journal?limite=0", headers=entetes("admin")).status_code == 422
+
+
+def test_journal_reserve_a_l_admin_et_en_lecture_seule(client, entetes):
+    assert client.get("/api/admin/journal").status_code == 401
+    for nom in ("medecin", "P001"):
+        assert client.get("/api/admin/journal", headers=entetes(nom)).status_code == 403
+    client.get("/api/rest/patients/P001", headers=entetes("medecin"))
+    for methode in ("POST", "PUT", "PATCH", "DELETE"):
+        assert client.request(methode, "/api/admin/journal", headers=entetes("admin")).status_code == 405
+    assert len(lignes_du_journal(client, entetes)) == 1
+
+
+def test_journal_indisponible_503_sans_donnees(client, entetes, monkeypatch):
+    def panne(*args):
+        raise OSError("disque plein")
+    entete = entetes("medecin")
+    monkeypatch.setattr(journal, "ecrire", panne)
+    r = client.get("/api/rest/patients/P001", headers=entete)
+    assert r.status_code == 503 and r.json() == {"detail": "Journal d'accès indisponible"}
+    assert client.get("/api/rest/medecins", headers=entete).status_code == 200  # non journalisé

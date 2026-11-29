@@ -111,3 +111,18 @@ def test_simulation_hors_historique_et_statistiques(gql):
     apres = gql(requete)["data"]
     assert {"cle": "URGENCE", "nombre": 1} in apres["patient"]["resumeSoins"]
     assert apres["statistiques"] == {"fichesOuvertes": 1, "fichesTotal": 1}
+
+
+# ---------- Patients consultés (journal d'accès de la gateway) ----------
+def consultes(client, requete):
+    return client.post("/graphql", json={"query": requete}).headers.get("X-Patients-Consultes")
+
+
+def test_en_tete_patients_consultes(client, gql):
+    assert consultes(client, '{ patient(id: "P002") { nom } }') == "P002"
+    assert consultes(client, '{ patient(id: "\\u0050002") { nom } }') == "P002"  # id déguisé
+    assert consultes(client, '{ a: patient(id: "P001") { nom } b: patient(id: "P003") { nom } }') == "P001,P003"
+    assert consultes(client, "{ patients { nom } }") == "P001,P002,P003,P004,P005"
+    assert consultes(client, "{ statistiques { nombrePatients } }") is None
+    gql(CREER, {"f": FICHE})
+    assert consultes(client, "{ fichesUrgence { priseEnCharge } }") == "P001"

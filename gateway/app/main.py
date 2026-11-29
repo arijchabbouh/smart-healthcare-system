@@ -1,27 +1,47 @@
 """API Gateway : point d'entrée unique, authentification JWT, rôles, relais vers les 4 services."""
 import asyncio
+import logging
+import re
 import uuid
 import xml.etree.ElementTree as ET
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from . import acces, limite, relais, telemetrie
+from . import acces, journal, limite, relais, telemetrie
 from .securite import (administrateur, authentifier, creer_jeton, personnel_soignant,
                        utilisateur_courant)
-from .wssecurity import ajouter_ws_security
+from .wssecurity import ajouter_ws_security, patients_de_l_enveloppe
 
 app = FastAPI(title="API Gateway Smart Healthcare", version="1.0.0",
               description="Point d'entrée unique : JWT, contrôle d'accès par rôle, "
                           "relais REST / SOAP / GraphQL et pont REST → gRPC.")
 
 
+journal.preparer()
+FORMAT_REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
+
+
 @app.middleware("http")
-async def identifiant_de_requete(request: Request, call_next):
-    """Chaque requête reçoit un X-Request-ID, transmis aux services : pratique pour suivre les logs."""
-    request.state.request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:12]
-    reponse = await call_next(request)
+async def identifiant_et_journal(request: Request, call_next):
+    """Donne un X-Request-ID à chaque requête, et journalise les accès aux données de santé."""
+    recu = request.headers.get("X-Request-ID", "")
+    # écrit dans le journal : on n'accepte du client qu'un identifiant court et simple
+    request.state.request_id = recu if FORMAT_REQUEST_ID.fullmatch(recu) else uuid.uuid4().hex[:12]
+    request.state.patients = set()
+    code = 500  # si call_next lève une exception
+    try:
+        reponse = await call_next(request)
+        code = reponse.status_code
+    finally:
+        if journal.concerne(request.scope["path"]):
+            try:
+                await run_in_threadpool(journal.ecrire, request, code)
+            except OSError:  # pas de trace écrite : on ne rend pas les données
+                logging.exception("Journal d'accès indisponible")
+                reponse = JSONResponse({"detail": "Journal d'accès indisponible"}, status_code=503)
     reponse.headers["X-Request-ID"] = request.state.request_id
     return reponse
 
@@ -115,6 +135,25 @@ async def statistiques_admin() -> dict[str, int | None]:
             "rendez_vous_confirmes": nombre(confirmes), "workflows_urgence": nombre(reels)}
 
 
+class LigneJournal(BaseModel):
+    date: str
+    identifiant: str | None   # null : sans jeton valide
+    role: str | None
+    methode: str
+    chemin: str
+    patients: list[str]
+    code: int
+    request_id: str
+
+
+@app.get("/api/admin/journal", tags=["Administration"], response_model=list[LigneJournal],
+         dependencies=[Depends(administrateur)])
+def journal_acces(patient_id: str | None = None, identifiant: str | None = None,
+                  limite: int = Query(100, ge=1, le=500)):
+    """Qui a accédé à quoi et quand, jamais le contenu médical. Lecture seule, plus récent d'abord."""
+    return journal.lire(patient_id, identifiant, limite)
+
+
 # ---------- REST : patients, médecins, admin ----------
 async def api_rest(chemin: str, request: Request, utilisateur: dict = Depends(utilisateur_courant)):
     chemin = acces.normaliser(chemin)  # on vérifie exactement ce qui sera relayé
@@ -122,7 +161,9 @@ async def api_rest(chemin: str, request: Request, utilisateur: dict = Depends(ut
     params, corps = dict(request.query_params), await request.body()
     if utilisateur["role"] == "PATIENT":
         params = await acces.verifier_patient(request.method, chemin, params, corps,
-                                              utilisateur["patient_id"])
+                                              utilisateur["patient_id"],
+                                              noter=lambda id_: journal.noter_patients(request, id_))
+    journal.noter_patients(request, params.get("patient_id"))
     return await relais.relayer("rest-portail", request.method, f"/{chemin}", request,
                                 params=params, corps=corps)
 
@@ -146,6 +187,7 @@ async def api_soap(request: Request):
         enveloppe = ajouter_ws_security(await request.body())
     except ET.ParseError:
         raise HTTPException(status_code=400, detail="Enveloppe SOAP (XML) invalide")
+    journal.noter_patients(request, *patients_de_l_enveloppe(enveloppe))
     return await relais.relayer("soap-cnam", "POST", "/dpi", request, corps=enveloppe,
                                 content_type="text/xml; charset=utf-8")
 
@@ -172,8 +214,10 @@ for _methode in ("GET", "POST"):
 # ---------- Pont REST → gRPC (fonctions « def » : FastAPI les exécute dans un thread) ----------
 @app.get("/api/telemetrie/alertes", tags=["Télémétrie (gRPC)"],
          dependencies=[Depends(personnel_soignant)])
-def api_alertes_toutes(limite: int = 20):
-    return telemetrie.alertes_recentes("", limite)
+def api_alertes_toutes(request: Request, limite: int = 20):
+    alertes = telemetrie.alertes_recentes("", limite)
+    journal.noter_patients_dans(request, alertes)
+    return alertes
 
 
 @app.get("/api/telemetrie/{patient_id}/mesures", tags=["Télémétrie (gRPC)"],
