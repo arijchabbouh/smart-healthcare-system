@@ -100,8 +100,8 @@ def test_workflow_complet_droits_expires(api, medecin):
                  json={"patient_id": "P005", "type_alerte": "DETRESSE_RESPIRATOIRE", "valeur": 83})
     wf = r.json()
     assert r.status_code == 201 and wf["statut"] == "TERMINE" and wf["intervention"] == "AMBULANCE"
-    assert [e["statut"] for e in wf["etapes"]] == ["OK", "OK", "OK", "REFUS", "OK"]
-    assert [e["protocole"] for e in wf["etapes"]] == ["HTTP", "REST", "SOAP", "SOAP", "GraphQL"]
+    assert [e["statut"] for e in wf["etapes"]] == ["OK", "OK", "OK", "OK", "REFUS", "OK"]
+    assert [e["protocole"] for e in wf["etapes"]] == ["HTTP", "SAMU 190", "REST", "SOAP", "SOAP", "GraphQL"]
 
     fiche = api.post("/api/graphql", headers=medecin, json={"query": f"""
         {{ ficheUrgence(id: {wf['fiche_id']}) {{ workflowId priseEnCharge droitsOuverts }} }}"""}).json()
@@ -205,7 +205,7 @@ def test_simulation_sans_effet_reel(api, medecin):
         wf = api.post("/api/orchestrateur/workflows/simuler", headers=medecin,
                       json={"patient_id": "P002", "type_alerte": type_alerte, "valeur": 190}).json()
         assert wf["statut"] == "TERMINE"
-        assert wf["etapes"][1]["detail"] == "SIMULATION : aucune intervention réelle"
+        assert wf["etapes"][2]["detail"] == "SIMULATION : aucune intervention réelle"
     assert etat() == avant
 
 
@@ -239,3 +239,33 @@ def test_journal_d_acces(api, medecin, patient):
     for entete in (medecin, patient):
         assert api.get("/api/admin/journal", headers=entete).status_code == 403
     assert api.delete("/api/admin/journal", headers=admin).status_code == 405
+
+
+def test_regulation_samu_et_textes_honnetes(api, medecin):
+    urgence = api.post("/api/rest/urgences", headers=medecin, json={
+        "patient_id": "P002", "type": "AMBULANCE", "motif": "Test e2e"}).json()
+    assert urgence["details"].startswith("Demande transmise au SAMU 190 (simulé)")
+    wf = api.post("/api/orchestrateur/workflows/simuler", headers=medecin,
+                  json={"patient_id": "P002", "type_alerte": "TACHYCARDIE", "valeur": 170}).json()
+    assert wf["etapes"][1]["protocole"] == "SAMU 190" and wf["regulations"][0]["intervention"] == "AMBULANCE"
+    assert "dépêch" not in str(wf) and "dépêch" not in str(urgence)
+
+
+def test_consultation_urgente_jamais_le_lendemain(api, medecin):
+    """Tous les créneaux d'urgence des 4 prochaines heures pris → orientation vers les urgences."""
+    rdvs = []
+    try:
+        for _ in range(10):
+            r = api.post("/api/rest/urgences", headers=medecin, json={
+                "patient_id": "P004", "type": "CONSULTATION_URGENTE", "motif": "Test e2e"})
+            if r.status_code == 409:
+                break
+            rdvs.append(r.json()["rendez_vous_id"])
+        assert r.status_code == 409 and 1 <= len(rdvs) <= 4
+        wf = api.post("/api/orchestrateur/workflows/simuler", headers=medecin,
+                      json={"patient_id": "P004", "type_alerte": "HYPERTENSION", "valeur": 195}).json()
+        assert wf["intervention"] == "ORIENTATION_URGENCES" and wf["statut"] == "TERMINE"
+        assert [r["intervention"] for r in wf["regulations"]] == ["CONSULTATION_URGENTE", "ORIENTATION_URGENCES"]
+    finally:
+        for rdv_id in rdvs:  # libère les créneaux pour les autres tests
+            api.delete(f"/api/rest/rendez-vous/{rdv_id}", headers=medecin)

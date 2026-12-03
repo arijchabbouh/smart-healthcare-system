@@ -1,4 +1,8 @@
+from datetime import datetime, timedelta
+
 import pytest
+
+from app import data
 
 
 def premier_creneau_libre(client, specialite="cardiologie"):
@@ -63,7 +67,8 @@ def test_urgence_ambulance(client):
     r = client.post("/urgences", json={"patient_id": "P001", "type": "AMBULANCE",
                                        "motif": "Tachycardie 170 bpm"})
     assert r.status_code == 201
-    assert "Ariana" in r.json()["details"]
+    details = r.json()["details"]
+    assert "Ariana" in details and "SAMU 190 (simulé)" in details and "dépêch" not in details
 
 
 def test_urgence_consultation_cree_un_rendez_vous(client):
@@ -146,7 +151,7 @@ def test_id_de_medecin_jamais_reutilise(client):
 
 
 # ---------- Simulations isolées ----------
-@pytest.mark.parametrize("type_urgence", ["AMBULANCE", "CONSULTATION_URGENTE"])
+@pytest.mark.parametrize("type_urgence", ["AMBULANCE", "CONSULTATION_URGENTE", "ORIENTATION_URGENCES"])
 def test_simulation_ne_declenche_rien_de_reel(client, type_urgence):
     creneaux = client.get("/creneaux").json()
     r = client.post("/urgences", json={"patient_id": "P001", "type": type_urgence,
@@ -165,3 +170,52 @@ def test_urgences_reelles_sans_les_simulations(client):
                                        "motif": "Tachycardie", "simulation": simulation})
     assert [u["simulation"] for u in client.get("/urgences").json()] == [False]
     assert [u["simulation"] for u in client.get("/urgences?simulation=true").json()] == [True]
+
+
+# ---------- Consultation urgente : dans les 4 heures, jamais le lendemain ----------
+def consultation_urgente(client, simulation=False):
+    return client.post("/urgences", json={"patient_id": "P004", "type": "CONSULTATION_URGENTE",
+                                          "motif": "Palpitations", "simulation": simulation})
+
+
+def debut_du_creneau(client, rdv_id):
+    creneau_id = client.get(f"/rendez-vous/{rdv_id}").json()["creneau_id"]
+    return data.CRENEAUX[creneau_id].debut
+
+
+def test_garde_des_urgences_heure_par_heure(client):
+    urgences = client.get("/creneaux", params={"specialite": "urgences"}).json()
+    assert len(urgences) == 120  # 24 h sur 24, 5 jours
+    premier = datetime.fromisoformat(urgences[0]["debut"])
+    assert timedelta(0) < premier - datetime.now() <= timedelta(hours=1)
+
+
+def test_consultation_urgente_dans_les_4_heures_puis_409(client):
+    debuts = []
+    while (r := consultation_urgente(client)).status_code == 201:
+        debuts.append(debut_du_creneau(client, r.json()["rendez_vous_id"]))
+    assert len(debuts) == 4  # les 4 prochaines heures, pas une de plus
+    assert all(timedelta(0) < d - datetime.now() <= timedelta(hours=4) for d in debuts)
+    assert r.status_code == 409 and r.json()["detail"] == "Aucun créneau d'urgence dans les 4 heures"
+    assert consultation_urgente(client, simulation=True).status_code == 409  # la simulation aussi
+
+
+def test_pas_de_creneau_le_lendemain(client):
+    for c in data.CRENEAUX.values():
+        if c.specialite == "urgences":
+            c.debut += timedelta(hours=20)  # la garde ne reprend que demain
+    assert consultation_urgente(client).status_code == 409
+    assert client.get("/rendez-vous").json() == []
+
+
+def test_orientation_vers_les_urgences(client):
+    r = client.post("/urgences", json={"patient_id": "P004", "type": "ORIENTATION_URGENCES",
+                                       "motif": "Hypertension 195 mmHg"})
+    assert r.status_code == 201 and r.json()["rendez_vous_id"] is None
+    assert r.json()["details"] == "Demande transmise au SAMU 190 (simulé) : orientation vers les urgences le jour même"
+
+
+def test_creneaux_passes_non_proposes(client):
+    passe = next(c for c in data.CRENEAUX.values() if c.specialite == "urgences")
+    passe.debut = datetime.now() - timedelta(minutes=5)
+    assert passe.id not in [c["id"] for c in client.get("/creneaux").json()]

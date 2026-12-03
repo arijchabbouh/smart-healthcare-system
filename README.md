@@ -42,16 +42,21 @@ processus métier d'urgence et exposés via une **API Gateway** unique et un **c
 
 1. **gRPC** : le capteur virtuel envoie une valeur critique ; `grpc-telemetrie` lève une alerte
    et la pousse en direct à l'orchestrateur (server streaming `AbonnerAlertes`).
-2. **REST** : `POST /urgences` part en premier, sans attendre la CNAM : ambulance (tachycardie,
-   bradycardie, détresse respiratoire, chute) ou consultation urgente (autres cas).
-3. **SOAP** : l'orchestrateur consulte le dossier certifié (`consulterHistorique`) et les droits
+2. **Régulation SAMU 190 (simulée)** : un médecin régulateur valide la demande. La validation est
+   automatique et tracée (heure, régulateur, décision) ; aucune centrale réelle n'est contactée.
+3. **REST** : `POST /urgences` part ensuite, sans attendre la CNAM : demande d'ambulance transmise au
+   SAMU 190 (tachycardie, bradycardie, détresse respiratoire, chute) ou consultation urgente (autres cas).
+   Une consultation urgente n'est jamais fixée au lendemain : sans créneau « urgences » libre dans les
+   4 heures, la régulation oriente le patient vers les urgences le jour même.
+4. **SOAP** : l'orchestrateur consulte le dossier certifié (`consulterHistorique`) et les droits
    (`verifierDroitsCNAM`) avec WS-Security. `lieAPCI` vaut vrai seulement si l'APCI du patient
    est liée au type d'alerte (tachycardie et insuffisance cardiaque, par exemple).
-4. **GraphQL** : la mutation `creerFicheUrgence` affiche la fiche consolidée sur le tableau de bord.
+5. **GraphQL** : la mutation `creerFicheUrgence` affiche la fiche consolidée sur le tableau de bord.
 
 Règle métier : **la vie du patient d'abord**. Si la CNAM refuse ou est injoignable,
 l'intervention a quand même lieu et la fiche indique « prise en charge à régulariser ».
-Une seule intervention ouverte par patient, jusqu'à la clôture de sa fiche par le médecin
+Le médecin des urgences assure une garde : un créneau par heure, 24 h sur 24 (heure de Tunis,
+`TZ=Africa/Tunis`). Une seule intervention ouverte par patient, jusqu'à la clôture de sa fiche par le médecin
 (au plus 30 min, variable `DUREE_INTERVENTION_S`) : les alertes
 suivantes du capteur y sont rattachées, sauf si une consultation doit devenir une ambulance.
 Chaque étape est tracée (statut, durée) et consultable dans `GET /workflows`.
@@ -155,11 +160,11 @@ Si le fichier `.proto` change : relancer `python scripts/generer_grpc.py <servic
 
 ## Tests
 
-- Tests unitaires de chaque service : `pytest -v` dans son dossier (174 tests au total :
-  REST 21, SOAP 23, gRPC 8, GraphQL 14, orchestrateur 30, gateway 78). Chaque service est testé seul :
+- Tests unitaires de chaque service : `pytest -v` dans son dossier (184 tests au total :
+  REST 27, SOAP 23, gRPC 8, GraphQL 14, orchestrateur 34, gateway 78). Chaque service est testé seul :
   les services qu'il appelle sont remplacés par des faux (sauf SOAP et gRPC, qui lancent leur vrai serveur).
 - Test de bout en bout (plateforme lancée) : `pip install -r tests/requirements.txt` puis
-  `pytest tests/test_e2e.py -v` (18 tests : santé, REST, SOAP via gateway, télémétrie,
+  `pytest tests/test_e2e.py -v` (20 tests : santé, REST, SOAP via gateway, télémétrie,
   contrôle d'accès, workflow complet, alerte réelle du capteur).
 
 ## Documentation technique (`docs/`)

@@ -3,6 +3,7 @@ import pathlib
 import subprocess
 import sys
 import time
+from datetime import datetime, timezone
 
 import pytest
 
@@ -25,8 +26,8 @@ def test_workflow_complet_tachycardie(client, services):
     wf = simuler(client)
     assert wf["statut"] == "TERMINE" and wf["intervention"] == "AMBULANCE"
     assert [e["operation"] for e in wf["etapes"]] == [
-        "POST /workflows/simuler", "POST /urgences", "consulterHistorique", "verifierDroitsCNAM",
-        "creerFicheUrgence"]
+        "POST /workflows/simuler", "Régulation (simulée)", "POST /urgences", "consulterHistorique",
+        "verifierDroitsCNAM", "creerFicheUrgence"]
     assert all(e["statut"] == "OK" for e in wf["etapes"])
     fiche = services.fiches[0]
     assert fiche["tauxPriseEnCharge"] == 100 and fiche["antecedents"] == ["Insuffisance cardiaque (2019)"]
@@ -40,7 +41,7 @@ def test_hypertension_consultation_urgente(client, services):
 def test_droits_refuses_on_intervient_quand_meme(client, services):
     services.droits = {"droits_ouverts": False, "taux": 0, "motif": "Droits expirés depuis le 30/06/2026"}
     wf = simuler(client, "DETRESSE_RESPIRATOIRE", "P005")
-    assert wf["statut"] == "TERMINE" and wf["etapes"][3]["statut"] == "REFUS"
+    assert wf["statut"] == "TERMINE" and wf["etapes"][4]["statut"] == "REFUS"
     assert services.urgences == [("P005", "AMBULANCE")]
     assert services.fiches[0]["priseEnCharge"].startswith("À régulariser")
     assert services.fiches[0]["droitsOuverts"] is False
@@ -50,7 +51,7 @@ def test_soap_en_panne_on_intervient_quand_meme(client, services):
     services.soap_en_panne = True
     wf = simuler(client)
     assert wf["statut"] == "TERMINE"
-    assert [e["statut"] for e in wf["etapes"]] == ["OK", "OK", "ECHEC", "ECHEC", "OK"]
+    assert [e["statut"] for e in wf["etapes"]] == ["OK", "OK", "OK", "ECHEC", "ECHEC", "OK"]
     assert services.fiches[0]["priseEnCharge"] == "À régulariser : CNAM injoignable"
     assert services.fiches[0]["droitsOuverts"] is None
 
@@ -58,7 +59,7 @@ def test_soap_en_panne_on_intervient_quand_meme(client, services):
 def test_rest_en_panne_workflow_en_echec(client, services):
     services.rest_en_panne = True
     wf = simuler(client)
-    assert wf["statut"] == "ECHEC" and wf["etapes"][1]["statut"] == "ECHEC"
+    assert wf["statut"] == "ECHEC" and wf["etapes"][2]["statut"] == "ECHEC"
     assert "Échec" in services.fiches[0]["detailsIntervention"]  # le médecin est quand même prévenu
 
 
@@ -202,3 +203,41 @@ def test_demarrage_refuse_sans_secret(valeur):
     r = subprocess.run([sys.executable, "-c", "import app.main"], env=env, capture_output=True,
                        cwd=pathlib.Path(__file__).parents[1])
     assert r.returncode != 0 and b"SOAP_PASSWORD manquant" in r.stderr
+
+
+# ---------- Régulation SAMU 190 (simulée) ----------
+def test_regulation_avant_l_intervention(client, services):
+    avant = datetime.now(timezone.utc)
+    wf = simuler(client)
+    etape = wf["etapes"][1]
+    assert (etape["protocole"], etape["operation"], etape["statut"]) == ("SAMU 190", "Régulation (simulée)", "OK")
+    [decision] = wf["regulations"]
+    assert avant <= datetime.fromisoformat(decision["heure"].replace("Z", "+00:00")) <= datetime.now(timezone.utc)
+    assert "simulée" in decision["regulateur"] and decision["intervention"] == "AMBULANCE"
+    assert decision["decision"] in etape["detail"]
+    assert [e["protocole"] for e in wf["etapes"]][:3] == ["HTTP", "SAMU 190", "REST"]
+
+
+def test_regulation_d_une_consultation(client, services):
+    wf = simuler(client, "HYPERTENSION")
+    assert [r["intervention"] for r in wf["regulations"]] == ["CONSULTATION_URGENTE"]
+    assert "4 heures" in wf["regulations"][0]["decision"]
+
+
+# ---------- Pas de créneau dans les 4 heures : orientation vers les urgences ----------
+def test_sans_creneau_orientation_vers_les_urgences(client, services):
+    services.creneau_urgent_libre = False
+    wf = simuler(client, "HYPERTENSION")
+    assert [(e["operation"], e["statut"]) for e in wf["etapes"]][1:5] == [
+        ("Régulation (simulée)", "OK"), ("POST /urgences", "REFUS"),
+        ("Régulation (simulée)", "OK"), ("POST /urgences", "OK")]
+    assert wf["intervention"] == "ORIENTATION_URGENCES" and wf["statut"] == "TERMINE"
+    assert [r["intervention"] for r in wf["regulations"]] == ["CONSULTATION_URGENTE", "ORIENTATION_URGENCES"]
+    assert services.urgences == [("P001", "ORIENTATION_URGENCES")]  # aucun rendez-vous lointain
+    assert services.fiches[0]["intervention"] == "ORIENTATION_URGENCES"
+
+
+def test_ambulance_jamais_reorientee(client, services):
+    services.creneau_urgent_libre = False
+    wf = simuler(client, "TACHYCARDIE")
+    assert wf["intervention"] == "AMBULANCE" and len(wf["regulations"]) == 1

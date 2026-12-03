@@ -228,6 +228,41 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "Regulation": {
+        "properties": {
+          "heure": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Heure"
+          },
+          "regulateur": {
+            "type": "string",
+            "title": "Regulateur"
+          },
+          "decision": {
+            "type": "string",
+            "title": "Decision"
+          },
+          "intervention": {
+            "type": "string",
+            "title": "Intervention"
+          },
+          "motif": {
+            "type": "string",
+            "title": "Motif"
+          }
+        },
+        "type": "object",
+        "required": [
+          "heure",
+          "regulateur",
+          "decision",
+          "intervention",
+          "motif"
+        ],
+        "title": "Regulation",
+        "description": "Décision du médecin régulateur (simulée)."
+      },
       "TypeAlerte": {
         "type": "string",
         "enum": [
@@ -354,6 +389,14 @@
             },
             "type": "array",
             "title": "Etapes",
+            "default": []
+          },
+          "regulations": {
+            "items": {
+              "$ref": "#/components/schemas/Regulation"
+            },
+            "type": "array",
+            "title": "Regulations",
             "default": []
           },
           "alertes_suivantes": {

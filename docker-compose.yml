@@ -10,6 +10,7 @@ services:
   rest-portail:
     build: { context: ., dockerfile: services/rest-portail/Dockerfile }
     image: smart-healthcare/rest-portail
+    environment: { TZ: Africa/Tunis }   # heures locales (créneaux, régulation)
     healthcheck:
       <<: *verif-http
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
@@ -55,6 +56,7 @@ services:
     build: { context: ., dockerfile: orchestrateur/Dockerfile }
     image: smart-healthcare/orchestrateur
     environment:
+      TZ: Africa/Tunis
       TELEMETRIE_ADDR: grpc-telemetrie:50051
       SOAP_WSDL: http://soap-cnam:8002/dpi?wsdl
       SOAP_USER: orchestrateur

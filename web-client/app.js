@@ -18,6 +18,12 @@ function esc(valeur) {
 }
 const badge = (texte) => `<span class="badge ${esc(texte)}">${esc(texte)}</span>`;
 const badgeSource = (simulation) => (simulation ? badge("SIMULATION") : "CAPTEUR");
+const INTERVENTIONS = {
+  AMBULANCE: "Ambulance demandée au SAMU 190 (simulé)",
+  CONSULTATION_URGENTE: "Consultation urgente (sous 4 h)",
+  ORIENTATION_URGENCES: "Orientation vers les urgences (SAMU 190, simulé)",
+};
+const intervention = (code) => esc(INTERVENTIONS[code] ?? code);
 const date = (iso) => new Date(iso).toLocaleString("fr-FR");
 
 function tableau(colonnes, lignes) {
@@ -162,7 +168,7 @@ async function chargerTableau() {
     const { fichesUrgence } = await graphql(`{ fichesUrgence { id workflowId patientId alerteMessage intervention
         detailsIntervention priseEnCharge simulation statut creeLe } }`);
     return tableau([["N°", (f) => f.id], ["Source", (f) => badgeSource(f.simulation)], ["Date", (f) => date(f.creeLe)], ["Patient", (f) => esc(f.patientId)],
-                    ["Alerte", (f) => esc(f.alerteMessage)], ["Intervention", (f) => `${esc(f.intervention)}<br><small>${esc(f.detailsIntervention)}</small>`],
+                    ["Alerte", (f) => esc(f.alerteMessage)], ["Intervention", (f) => `${intervention(f.intervention)}<br><small>${esc(f.detailsIntervention)}</small>`],
                     ["Prise en charge", (f) => esc(f.priseEnCharge)], ["Statut", (f) => badge(f.statut)],
                     ["", boutonFiche]], fichesUrgence);
   });
@@ -239,6 +245,8 @@ async function chargerWorkflows() {
     [["Id", (w) => esc(w.id)], ["Source", (w) => badgeSource(w.source === "SIMULATION")], ["Patient", (w) => esc(w.patient_id)],
      ["Alerte", (w) => esc(w.alerte_message)
        + (w.alertes_suivantes.length ? `<br><small>+ ${w.alertes_suivantes.length} alerte(s) rattachée(s)</small>` : "")], ["Statut", (w) => badge(w.statut)],
+     ["Régulation SAMU 190 (simulée)", (w) => w.regulations.map((r) =>
+        `${date(r.heure)} : ${esc(r.decision)}`).join("<br>")],
      ["Étapes", (w) => w.etapes.map((e) => `${badge(e.statut)} ${esc(e.protocole)} ${esc(e.operation)} (${e.duree_ms} ms)
         <small>${esc(e.detail)}</small>`).join("<br>")],
      ["Prise en charge", (w) => esc(w.prise_en_charge)]],

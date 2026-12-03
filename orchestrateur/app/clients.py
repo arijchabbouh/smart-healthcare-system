@@ -49,6 +49,8 @@ def declencher_urgence(patient_id: str, type_urgence: str, motif: str, simulatio
     r = httpx.post(f"{REST_URL}/urgences", timeout=DELAI,
                    json={"patient_id": patient_id, "type": type_urgence, "motif": motif,
                          "simulation": simulation})
+    if r.status_code == 409 and type_urgence == "CONSULTATION_URGENTE":
+        return {"aucun_creneau": True, "details": r.json()["detail"]}  # la régulation réoriente
     r.raise_for_status()
     return r.json()
 

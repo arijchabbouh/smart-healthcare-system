@@ -1,7 +1,9 @@
-"""Le processus métier d'urgence : gRPC → REST → SOAP → GraphQL.
+"""Le processus métier d'urgence : gRPC → régulation SAMU 190 (simulée) → REST → SOAP → GraphQL.
 
 Règle : la vie du patient d'abord. L'intervention part avant tout appel à la CNAM. Si la CNAM refuse ou est injoignable, on intervient quand même
 et la fiche indique « à régulariser ».
+Une consultation urgente n'est jamais fixée au lendemain : sans créneau dans les 4 heures,
+la régulation oriente le patient vers les urgences le jour même.
 Une seule intervention ouverte par patient : tant qu'elle dure, les alertes suivantes du capteur
 y sont rattachées, sauf si une consultation doit devenir une ambulance (aggravation).
 """
@@ -12,7 +14,7 @@ import time
 from datetime import datetime, timezone
 from typing import Optional
 
-from . import clients, data
+from . import clients, data, regulation
 from .models import Etape, Workflow
 
 TYPES_AMBULANCE = {"TACHYCARDIE", "BRADYCARDIE", "DETRESSE_RESPIRATOIRE", "CHUTE"}
@@ -101,6 +103,16 @@ def executer_etape(wf: Workflow, protocole: str, operation: str, fonction, *args
     return resultat, etape
 
 
+def reguler(wf: Workflow, intervention: str, motif: str) -> None:
+    """Étape « Régulation SAMU 190 (simulée) » : décision tracée avec son heure (locale)."""
+    decision = regulation.reguler(intervention, motif)
+    wf.regulations.append(decision)
+    wf.intervention = intervention
+    wf.etapes.append(Etape(numero=len(wf.etapes) + 1, protocole="SAMU 190",
+                           operation="Régulation (simulée)", statut="OK", duree_ms=0,
+                           detail=f"{decision.heure.astimezone():%H:%M:%S} : {decision.decision}"))
+
+
 def executer_workflow(patient_id: str, type_alerte: str, valeur: float, message: str,
                       source: str) -> Workflow:
     debut = time.perf_counter()
@@ -124,16 +136,25 @@ def executer_workflow(patient_id: str, type_alerte: str, valeur: float, message:
                            operation="AbonnerAlertes" if source == "CAPTEUR" else "POST /workflows/simuler",
                            statut="OK", duree_ms=0, detail=message))
 
-    # 2. REST : l'intervention d'abord, sans attendre la CNAM
+    # 2. Régulation SAMU 190 (simulée) : le médecin régulateur valide la demande
+    reguler(wf, wf.intervention, message)
+
+    # 3. REST : l'intervention d'abord, sans attendre la CNAM
     urgence, etape = executer_etape(wf, "REST", "POST /urgences", clients.declencher_urgence,
                                     patient_id, wf.intervention, message, simulation)
+    if urgence is not None and urgence.get("aucun_creneau"):
+        # pas de créneau dans les 4 heures : la régulation réoriente vers les urgences
+        etape.statut, etape.detail = "REFUS", urgence["details"]
+        reguler(wf, "ORIENTATION_URGENCES", message)
+        urgence, etape = executer_etape(wf, "REST", "POST /urgences", clients.declencher_urgence,
+                                        patient_id, wf.intervention, message, simulation)
     if urgence is not None:
         etape.detail = urgence["details"]
     else:
         liberer(wf)
     details_intervention = urgence["details"] if urgence else f"Échec de l'intervention : {etape.detail}"
 
-    # 3. SOAP : antécédents certifiés
+    # 4. SOAP : antécédents certifiés
     historique, etape = executer_etape(wf, "SOAP", "consulterHistorique",
                                        clients.consulter_historique, patient_id)
     antecedents, apci = [], None
@@ -141,7 +162,7 @@ def executer_workflow(patient_id: str, type_alerte: str, valeur: float, message:
         antecedents, apci = historique["antecedents"], historique["apci"]
         etape.detail = f"{len(antecedents)} antécédent(s)"
 
-    # 4. SOAP : droits CNAM (l'intervention est déjà partie)
+    # 5. SOAP : droits CNAM (l'intervention est déjà partie)
     droits, etape = executer_etape(wf, "SOAP", "verifierDroitsCNAM", clients.verifier_droits,
                                    patient_id, est_liee_apci(type_alerte, apci))
     if droits is None:
@@ -155,7 +176,7 @@ def executer_workflow(patient_id: str, type_alerte: str, valeur: float, message:
         prise_en_charge = f"{taux} % : {droits['motif']}"
     wf.prise_en_charge = prise_en_charge
 
-    # 5. GraphQL : fiche consolidée sur le tableau de bord
+    # 6. GraphQL : fiche consolidée sur le tableau de bord
     fiche = {"patientId": patient_id, "workflowId": wf.id, "alerteType": type_alerte,
              "alerteMessage": message, "valeurMesuree": valeur, "droitsOuverts": droits_ouverts,
              "priseEnCharge": prise_en_charge, "tauxPriseEnCharge": taux,

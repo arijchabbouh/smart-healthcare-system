@@ -23,6 +23,7 @@ class FauxServices:
         self.rest_en_panne = False
         self.urgences: list[tuple] = []
         self.simulations: list[bool] = []  # valeurs reçues par declencher_urgence
+        self.creneau_urgent_libre = True    # sinon : aucun créneau d'urgence dans les 4 heures
         self.fiches: list[dict] = []
         self.cloturees: set[int] = set()  # fiches clôturées par le médecin
         self.graphql_en_panne = False
@@ -42,6 +43,8 @@ class FauxServices:
     def declencher_urgence(self, patient_id, type_urgence, motif, simulation):
         if self.rest_en_panne:
             raise ConnectionError("REST injoignable")
+        if type_urgence == "CONSULTATION_URGENTE" and not self.creneau_urgent_libre:
+            return {"aucun_creneau": True, "details": "Aucun créneau d'urgence dans les 4 heures"}
         self.urgences.append((patient_id, type_urgence))
         self.simulations.append(simulation)
         return {"id": 1, "details": f"{type_urgence} pour {patient_id}"}

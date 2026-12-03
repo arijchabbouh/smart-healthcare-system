@@ -322,7 +322,7 @@
           "Créneaux"
         ],
         "summary": "Lister Creneaux",
-        "description": "Consulter les créneaux (par défaut, seulement les libres).",
+        "description": "Consulter les créneaux à venir (par défaut, seulement les libres).",
         "operationId": "lister_creneaux_creneaux_get",
         "parameters": [
           {
@@ -624,7 +624,7 @@
           "Urgences"
         ],
         "summary": "Declencher Urgence",
-        "description": "Appelé par l'orchestrateur : envoie une ambulance ou réserve une consultation urgente.\n\nSimulation : l'urgence est enregistrée, mais rien de réel n'est déclenché.",
+        "description": "Appelé par l'orchestrateur, après la régulation : demande d'ambulance au SAMU 190 (simulé),\nconsultation urgente dans les 4 heures (409 sinon), ou orientation vers les urgences.\n\nSimulation : l'urgence est enregistrée, mais rien de réel n'est déclenché.",
         "operationId": "declencher_urgence_urgences_post",
         "requestBody": {
           "required": true,
@@ -1084,7 +1084,8 @@
         "type": "string",
         "enum": [
           "AMBULANCE",
-          "CONSULTATION_URGENTE"
+          "CONSULTATION_URGENTE",
+          "ORIENTATION_URGENCES"
         ],
         "title": "TypeUrgence"
       },

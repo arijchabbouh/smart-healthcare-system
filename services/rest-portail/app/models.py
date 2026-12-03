@@ -14,7 +14,8 @@ class StatutRendezVous(str, Enum):
 
 class TypeUrgence(str, Enum):
     AMBULANCE = "AMBULANCE"
-    CONSULTATION_URGENTE = "CONSULTATION_URGENTE"
+    CONSULTATION_URGENTE = "CONSULTATION_URGENTE"      # créneau « urgences » dans les 4 heures
+    ORIENTATION_URGENCES = "ORIENTATION_URGENCES"      # pas de créneau : urgences le jour même
 
 
 class StatutUrgence(str, Enum):

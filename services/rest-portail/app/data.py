@@ -45,15 +45,27 @@ def nouvel_id_medecin() -> str:
     return f"M{next(_prochain_medecin):02d}"
 
 
+def _ajouter(medecin: Medecin, debut: datetime) -> None:
+    id_ = next(_prochain_creneau)
+    CRENEAUX[id_] = Creneau(id=id_, medecin_id=medecin.id, specialite=medecin.specialite, debut=debut)
+
+
 def ajouter_creneaux(medecins: list[Medecin]) -> None:
-    """4 créneaux par médecin et par jour, sur les 5 prochains jours (9h, 10h, 11h, 14h)."""
-    demain = (datetime.now() + timedelta(days=1)).replace(minute=0, second=0, microsecond=0)
-    for jour in range(5):
-        for heure in (9, 10, 11, 14):
-            for medecin in medecins:
-                id_ = next(_prochain_creneau)
-                CRENEAUX[id_] = Creneau(id=id_, medecin_id=medecin.id, specialite=medecin.specialite,
-                                        debut=(demain + timedelta(days=jour)).replace(hour=heure))
+    """Sur les 5 prochains jours (heure locale, TZ=Africa/Tunis dans Docker).
+
+    Spécialistes : 4 créneaux par jour (9h, 10h, 11h, 14h), à partir de demain.
+    Urgences : une garde, un créneau par heure, 24 h sur 24, à partir de l'heure suivante.
+    """
+    maintenant = datetime.now().replace(minute=0, second=0, microsecond=0)
+    demain = maintenant + timedelta(days=1)
+    for medecin in medecins:
+        if medecin.specialite == "urgences":
+            for heure in range(1, 5 * 24 + 1):
+                _ajouter(medecin, maintenant + timedelta(hours=heure))
+        else:
+            for jour in range(5):
+                for heure in (9, 10, 11, 14):
+                    _ajouter(medecin, (demain + timedelta(days=jour)).replace(hour=heure))
 
 
 CRENEAUX: dict[int, Creneau] = {}

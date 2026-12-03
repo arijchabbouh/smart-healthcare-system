@@ -23,9 +23,18 @@ class DemandeSimulation(BaseModel):
     message: Optional[str] = None
 
 
+class Regulation(BaseModel):
+    """Décision du médecin régulateur (simulée)."""
+    heure: datetime
+    regulateur: str
+    decision: str
+    intervention: str        # AMBULANCE, CONSULTATION_URGENTE, ORIENTATION_URGENCES
+    motif: str
+
+
 class Etape(BaseModel):
     numero: int
-    protocole: str           # gRPC, SOAP, REST, GraphQL
+    protocole: str           # gRPC, SAMU 190, REST, SOAP, GraphQL
     operation: str
     statut: str              # OK, REFUS, ECHEC
     duree_ms: int
@@ -46,4 +55,5 @@ class Workflow(BaseModel):
     prise_en_charge: Optional[str] = None
     fiche_id: Optional[int] = None
     etapes: list[Etape] = []
+    regulations: list[Regulation] = []  # décisions du SAMU 190 (simulées), dans l'ordre
     alertes_suivantes: list[str] = []  # alertes rattachées tant que l'intervention est ouverte
