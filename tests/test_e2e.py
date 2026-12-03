@@ -126,7 +126,7 @@ def test_alerte_reelle_du_capteur(api, medecin):
     pytest.fail("Aucun workflow déclenché par le capteur en 90 s")
 
 
-@pytest.mark.parametrize("type_alerte, debut", [("TACHYCARDIE", "100 %"), ("CHUTE", "80 %")])
+@pytest.mark.parametrize("type_alerte, debut", [("TACHYCARDIE", "100 %"), ("CHUTE", "70 %")])
 def test_urgence_apci(api, medecin, type_alerte, debut):
     """P001 (insuffisance cardiaque, filière publique) : 100 % seulement si l'alerte est liée."""
     wf = api.post("/api/orchestrateur/workflows/simuler", headers=medecin,

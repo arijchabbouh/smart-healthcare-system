@@ -2,6 +2,7 @@
 
 En mémoire (une seule gateway) ; avec plusieurs gateways il faudrait un stockage partagé.
 """
+import math
 import threading
 import time
 
@@ -33,7 +34,7 @@ def commencer(nom: str) -> int:
         maintenant = time.monotonic()
         _nettoyer(maintenant)
         if nom in _bloques:
-            return int(_bloques[nom] - maintenant) + 1
+            return max(1, math.ceil(_bloques[nom] - maintenant))  # entre 1 et 300 s
         recents = [h for h in _essais.get(nom, []) if h > maintenant - FENETRE_S]
         _essais[nom] = recents + [maintenant]
         if len(_essais[nom]) >= ECHECS_MAX:

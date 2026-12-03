@@ -14,6 +14,8 @@ class Acte(Base):
     lettreCle = Unicode(min_occurs=1, pattern="C|CS|V|K|Z|B")
     coefficient = Integer(min_occurs=1, ge=1)
     lieAPCI = Boolean(default=False)  # le médecin déclare que l'acte soigne l'APCI
+    honoraires = Decimal(fraction_digits=3, ge=0)  # montant facturé, s'il dépasse le tarif
+    numeroAccord = Unicode  # accord préalable, pour les actes qui l'exigent
 
 
 class LigneMedicament(Base):
@@ -34,15 +36,27 @@ class ReponseDroits(Base):
     montantActe = Montant
     montantRembourse = Montant
     motif = Unicode
+    plafondAnnuel = Montant    # absent : pas de plafond (filière publique)
+    plafondRestant = Montant
+    personnesACharge = Integer
+    tiersPayant = Boolean      # faux : l'assuré avance les frais (filière remboursement)
+
+
+class AccordPrealable(Base):
+    numeroAccord = Unicode     # absent si refusé ou non requis
+    statut = Unicode           # ACCORDE, REFUSE, NON_REQUIS
+    dateExpiration = Date
+    motif = Unicode
 
 
 class LigneFacturee(Base):
     code = Unicode
     libelle = Unicode
     quantite = Integer
-    montant = Montant
+    montant = Montant          # au tarif conventionnel
     taux = Integer
     rembourse = Montant
+    depassement = Montant      # honoraires au-delà du tarif : jamais remboursés
 
 
 class FeuilleDeSoins(Base):
@@ -55,6 +69,8 @@ class FeuilleDeSoins(Base):
     montantTotal = Montant
     montantRembourse = Montant
     ticketModerateur = Montant
+    depassementHonoraires = Montant
+    resteACharge = Montant     # ticket modérateur + dépassements
     signature = Unicode
 
 
@@ -75,6 +91,7 @@ class Simulation(Base):
     montantRembourse = Montant
     resteACharge = Montant
     plafondRestant = Montant
+    avanceFrais = Boolean      # vrai : l'assuré paie d'abord, puis se fait rembourser
 
 
 class ComparaisonGaranties(Base):

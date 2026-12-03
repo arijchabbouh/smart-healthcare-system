@@ -220,6 +220,15 @@ def test_429_au_6e_essai_meme_avec_le_bon_mot_de_passe(client):
     assert essai(client, "admin", "admin123").status_code == 200  # les autres comptes marchent
 
 
+def test_retry_after_jamais_au_dela_de_300(client, monkeypatch):
+    for _ in range(5):
+        essai(client, "medecin", "faux")
+    fige = limite.time.monotonic()  # même instant que le blocage (horloge Windows à ~15 ms)
+    monkeypatch.setattr(limite.time, "monotonic", lambda: fige)
+    limite._bloques["medecin"] = fige + 300
+    assert essai(client, "medecin", "faux").headers["Retry-After"] == "300"
+
+
 def test_429_aussi_pour_un_identifiant_inconnu(client):
     codes = [essai(client, "inconnu", "x").status_code for _ in range(6)]
     assert codes == [401] * 5 + [429]  # on ne devine pas quels comptes existent

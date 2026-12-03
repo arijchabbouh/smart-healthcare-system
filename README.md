@@ -160,8 +160,8 @@ Si le fichier `.proto` change : relancer `python scripts/generer_grpc.py <servic
 
 ## Tests
 
-- Tests unitaires de chaque service : `pytest -v` dans son dossier (184 tests au total :
-  REST 27, SOAP 23, gRPC 8, GraphQL 14, orchestrateur 34, gateway 78). Chaque service est testé seul :
+- Tests unitaires de chaque service : `pytest -v` dans son dossier (211 tests au total :
+  REST 27, SOAP 49, gRPC 8, GraphQL 14, orchestrateur 34, gateway 79). Chaque service est testé seul :
   les services qu'il appelle sont remplacés par des faux (sauf SOAP et gRPC, qui lancent leur vrai serveur).
 - Test de bout en bout (plateforme lancée) : `pip install -r tests/requirements.txt` puis
   `pytest tests/test_e2e.py -v` (20 tests : santé, REST, SOAP via gateway, télémétrie,
@@ -178,4 +178,8 @@ Si le fichier `.proto` change : relancer `python scripts/generer_grpc.py <servic
 | `telemetrie.proto` | Contrat gRPC |
 
 Les tarifs, taux et codes CNAM sont fictifs et simplifiés, inspirés de la nomenclature tunisienne
-(lettres-clés C, CS, V, K, Z, B ; taux 80 % / 50 % ; APCI à 100 % pour les seuls soins liés à l'affection ; vignettes des médicaments).
+(source : CLEISS, 2025) : consultations 70 %, actes 80 %, radiologie et biologie 75 % ; médicaments
+vitaux 100 %, essentiels 85 %, intermédiaires 40 % ; plafond annuel des filières privée et remboursement
+de 450 DT + 225 DT par personne à charge (au plus 1 350 DT), pas de plafond en filière publique
+(simplification) ; APCI à 100 % hors plafond pour les seuls soins liés à l'affection ; dépassements
+d'honoraires jamais remboursés ; accord préalable (simulé) pour la chirurgie à partir de K 50.

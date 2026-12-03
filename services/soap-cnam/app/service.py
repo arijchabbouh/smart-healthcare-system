@@ -1,12 +1,15 @@
 """Service SOAP : Dossier Patient Informatisé & facturation CNAM."""
 from datetime import datetime, timezone
 from decimal import Decimal
+from itertools import count
 
 from spyne import Array, Boolean, Fault, Integer, ServiceBase, Unicode, rpc
 
 from . import data, regles
-from .types import (Acte, ComparaisonGaranties, FeuilleDeSoins, Historique, LigneFacturee,
-                    LigneMedicament, ReponseDroits, Simulation)
+from .types import (AccordPrealable, Acte, ComparaisonGaranties, FeuilleDeSoins, Historique,
+                    LigneFacturee, LigneMedicament, ReponseDroits, Simulation)
+
+_numeros_accord = count(1)
 
 
 def get_assure(identifiant: str) -> dict:
@@ -30,7 +33,7 @@ class DossierPatientCNAMService(ServiceBase):
         ouverts = regles.droits_ouverts(assure)
         montant = regles.prix_acte(lettre, coef)
         apci = bool(assure["apci"] and lieAPCI)  # 100 % seulement pour les soins de l'APCI
-        taux = regles.taux_acte(assure, lie_apci=apci) if ouverts else 0
+        taux = regles.taux_acte(assure, lettre, lie_apci=apci) if ouverts else 0
         plafond = None if apci else regles.plafond_restant(assure, assure["filiere"])
         rembourse = regles.remboursement(montant, taux, plafond)
         if not ouverts:
@@ -46,7 +49,30 @@ class DossierPatientCNAMService(ServiceBase):
             identifiantPatient=identifiantPatient, numeroAssure=assure["numero_assure"],
             regime=assure["regime"], filiere=assure["filiere"], droitsOuverts=ouverts,
             dateFinDroits=assure["fin_droits"], apci=assure["apci"], tauxPriseEnCharge=taux,
-            montantActe=montant, montantRembourse=rembourse, motif=motif)
+            montantActe=montant, montantRembourse=rembourse, motif=motif,
+            plafondAnnuel=regles.plafond_annuel(assure, assure["filiere"]),
+            plafondRestant=regles.plafond_restant(assure, assure["filiere"]),
+            personnesACharge=assure["personnes_a_charge"],
+            tiersPayant=data.FILIERES[assure["filiere"]]["tiers_payant"])
+
+    @rpc(Unicode(min_occurs=1), Unicode(min_occurs=1), Integer(min_occurs=1), Unicode,
+         _returns=AccordPrealable)
+    def demanderAccordPrealable(ctx, identifiantPatient, lettreCle, coefficient, motif):
+        """Demande l'accord préalable d'un acte (décision simulée : accordé si les droits sont ouverts)."""
+        assure = get_assure(identifiantPatient)
+        if lettreCle not in data.LETTRES_CLES:
+            raise Fault(faultcode="Client.LettreCleInconnue", faultstring=lettreCle)
+        if not regles.accord_requis(lettreCle, coefficient):
+            return AccordPrealable(statut="NON_REQUIS", motif=f"{lettreCle} {coefficient} : pas d'accord requis")
+        if not regles.droits_ouverts(assure):
+            return AccordPrealable(statut="REFUSE", motif="Droits CNAM expirés")
+        numero = f"AP-{datetime.now():%Y}-{next(_numeros_accord):05d}"
+        expiration = regles.expiration_accord()
+        data.ACCORDS[numero] = {"patient": identifiantPatient, "lettre": lettreCle,
+                                "coefficient": coefficient, "expiration": expiration,
+                                "motif": motif or "", "utilise": False}
+        return AccordPrealable(numeroAccord=numero, statut="ACCORDE", dateExpiration=expiration,
+                               motif=f"Accordé pour {lettreCle} {coefficient} (décision simulée)")
 
     @rpc(Unicode(min_occurs=1), Unicode(min_occurs=1), Array(Acte), Array(LigneMedicament),
          _returns=FeuilleDeSoins)
@@ -60,16 +86,27 @@ class DossierPatientCNAMService(ServiceBase):
             raise Fault(faultcode="Client.FeuilleVide", faultstring="Aucun acte ni médicament")
 
         plafond = regles.plafond_restant(assure, assure["filiere"])
-        lignes = []
+        lignes, accords = [], []
         for acte in actes or []:
             if acte.lettreCle not in data.LETTRES_CLES:
                 raise Fault(faultcode="Client.LettreCleInconnue", faultstring=acte.lettreCle)
-            montant = regles.prix_acte(acte.lettreCle, acte.coefficient)
-            taux = regles.taux_acte(assure, lie_apci=bool(acte.lieAPCI))
+            if regles.accord_requis(acte.lettreCle, acte.coefficient):
+                refus = regles.verifier_accord(acte.numeroAccord, identifiantPatient,
+                                               acte.lettreCle, acte.coefficient)
+                if not refus and acte.numeroAccord in accords:
+                    refus = f"l'accord {acte.numeroAccord} a déjà été utilisé"
+                if refus:
+                    raise Fault(faultcode="Client.AccordPrealableRequis", faultstring=refus)
+                accords.append(acte.numeroAccord)
+            tarif = regles.prix_acte(acte.lettreCle, acte.coefficient)
+            honoraires = acte.honoraires if acte.honoraires is not None else tarif
+            montant = min(honoraires, tarif)  # base de remboursement : jamais au-delà du tarif
+            taux = regles.taux_acte(assure, acte.lettreCle, lie_apci=bool(acte.lieAPCI))
             lignes.append(LigneFacturee(
                 code=f"{acte.lettreCle} {acte.coefficient}",
                 libelle=data.LETTRES_CLES[acte.lettreCle][0], quantite=1, montant=montant,
-                taux=taux, rembourse=regles.remboursement(montant, taux, None)))
+                taux=taux, rembourse=regles.remboursement(montant, taux, None),
+                depassement=max(honoraires - tarif, Decimal("0"))))
         for ligne in medicaments or []:
             if ligne.codeVignette not in data.VIGNETTES:
                 raise Fault(faultcode="Client.VignetteInconnue", faultstring=ligne.codeVignette)
@@ -78,7 +115,8 @@ class DossierPatientCNAMService(ServiceBase):
             montant = prix * ligne.quantite
             lignes.append(LigneFacturee(
                 code=ligne.codeVignette, libelle=nom, quantite=ligne.quantite, montant=montant,
-                taux=taux, rembourse=regles.remboursement(montant, taux, None)))
+                taux=taux, rembourse=regles.remboursement(montant, taux, None),
+                depassement=Decimal("0")))
 
         total = sum((l.montant for l in lignes), Decimal("0"))
         # Les soins APCI (100 %) sont hors plafond ; le plafond annuel s'applique au reste
@@ -89,6 +127,8 @@ class DossierPatientCNAMService(ServiceBase):
         assure["consomme"] += soumis
         rembourse = apci + soumis
 
+        depassement = sum((l.depassement for l in lignes), Decimal("0"))
+
         numero = f"FS-{datetime.now():%Y%m%d}-{len(data.FEUILLES) + 1:05d}"
         emission = datetime.now(timezone.utc)
         feuille = FeuilleDeSoins(
@@ -96,9 +136,12 @@ class DossierPatientCNAMService(ServiceBase):
             numeroAssure=assure["numero_assure"], codePrestataire=codePrestataire,
             dateEmission=emission, lignes=lignes, montantTotal=total,
             montantRembourse=rembourse, ticketModerateur=total - rembourse,
+            depassementHonoraires=depassement, resteACharge=total - rembourse + depassement,
             signature=regles.signer(numero, identifiantPatient, total, rembourse,
                                     emission.isoformat()))
         data.FEUILLES[numero] = feuille
+        for numero_accord in accords:  # consommés seulement si la feuille est émise
+            data.ACCORDS[numero_accord]["utilise"] = True
         return feuille
 
     @rpc(Unicode(min_occurs=1), _returns=Historique)
@@ -119,19 +162,24 @@ class DossierPatientCNAMService(ServiceBase):
         for f in (filiereA, filiereB):
             if f not in data.FILIERES:
                 raise Fault(faultcode="Client.FiliereInconnue", faultstring=f)
+        if lettreCle not in data.LETTRES_CLES:
+            raise Fault(faultcode="Client.LettreCleInconnue", faultstring=lettreCle)
         montant = regles.prix_acte(lettreCle, coefficient)
 
         def simuler(filiere: str) -> Simulation:
-            taux = regles.taux_acte(assure, filiere)
+            taux = regles.taux_acte(assure, lettreCle)
             plafond = regles.plafond_restant(assure, filiere)
             rembourse = regles.remboursement(montant, taux, plafond)
             return Simulation(filiere=filiere, taux=taux, montantActe=montant,
                               montantRembourse=rembourse, resteACharge=montant - rembourse,
-                              plafondRestant=plafond)
+                              plafondRestant=plafond,
+                              avanceFrais=not data.FILIERES[filiere]["tiers_payant"])
 
         a, b = simuler(filiereA), simuler(filiereB)
         return ComparaisonGaranties(
             identifiantPatient=identifiantPatient, acte=f"{lettreCle} {coefficient}",
             simulationA=a, simulationB=b,
-            meilleureFiliere=a.filiere if a.montantRembourse >= b.montantRembourse else b.filiere,
+            # à remboursement égal, on préfère la filière sans avance de frais
+            meilleureFiliere=a.filiere if (a.montantRembourse, not a.avanceFrais)
+            >= (b.montantRembourse, not b.avanceFrais) else b.filiere,
             ecart=abs(a.montantRembourse - b.montantRembourse))
