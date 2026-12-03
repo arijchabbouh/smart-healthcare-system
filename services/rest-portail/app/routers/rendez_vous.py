@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Response, status
@@ -19,6 +20,19 @@ def verifier_creneau_libre(creneau_id: int) -> Creneau:
     return creneau
 
 
+def verifier_parcours(patient_id: str, creneau: Creneau) -> None:
+    """Filière privée (parcours coordonné) : un spécialiste exige une orientation du médecin de famille."""
+    patient = get_patient_or_404(patient_id)
+    if not patient.parcours_coordonne or creneau.specialite in data.SPECIALITES_ACCES_DIRECT:
+        return
+    limite = datetime.now() - timedelta(days=data.VALIDITE_ORIENTATION_JOURS)
+    if not any(o.patient_id == patient_id and o.specialite == creneau.specialite and o.date >= limite
+               for o in data.ORIENTATIONS.values()):
+        raise HTTPException(status_code=409, detail=(
+            f"Parcours coordonné : consultez d'abord votre médecin de famille, "
+            f"qui doit vous orienter vers la spécialité « {creneau.specialite} »"))
+
+
 def get_rdv_or_404(rdv_id: int) -> RendezVous:
     rdv = data.RENDEZ_VOUS.get(rdv_id)
     if rdv is None:
@@ -31,6 +45,7 @@ def creer_rendez_vous(demande: RendezVousCreate):
     """Prendre un rendez-vous sur un créneau libre."""
     get_patient_or_404(demande.patient_id)
     creneau = verifier_creneau_libre(demande.creneau_id)
+    verifier_parcours(demande.patient_id, creneau)
     # Toutes les vérifications sont faites avant de modifier quoi que ce soit
     creneau.disponible = False
     rdv = RendezVous(id=data.prochain_id(data.RENDEZ_VOUS), statut=StatutRendezVous.CONFIRME,
@@ -60,6 +75,7 @@ def deplacer_rendez_vous(rdv_id: int, maj: RendezVousUpdate):
     if rdv.statut == StatutRendezVous.ANNULE:
         raise HTTPException(status_code=409, detail="Impossible de déplacer un rendez-vous annulé")
     nouveau = verifier_creneau_libre(maj.creneau_id)
+    verifier_parcours(rdv.patient_id, nouveau)
     data.CRENEAUX[rdv.creneau_id].disponible = True
     nouveau.disponible = False
     rdv.creneau_id = nouveau.id

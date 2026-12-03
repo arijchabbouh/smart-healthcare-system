@@ -30,7 +30,7 @@ processus métier d'urgence et exposés via une **API Gateway** unique et un **c
 
 | Service | Protocole | Rôle | Contrat |
 |---|---|---|---|
-| `rest-portail` | REST | Profil patient, créneaux, rendez-vous (CRUD), ordonnances, urgences | OpenAPI (`/docs`) |
+| `rest-portail` | REST | Profil patient, médecin de famille et orientations, consentements, créneaux, rendez-vous (CRUD), ordonnances, urgences | OpenAPI (`/docs`) |
 | `soap-cnam` | SOAP | Droits CNAM, feuilles de soins certifiées, historique, comparaison des garanties | WSDL (`/dpi?wsdl`) |
 | `graphql-dashboard` | GraphQL | Dossier patient sur mesure, filtres, agrégations, fiches d'urgence | SDL (`docs/schema.graphql`) |
 | `grpc-telemetrie` | gRPC | Streaming des capteurs IoT, détection et diffusion des alertes | `proto/telemetrie.proto` |
@@ -160,11 +160,11 @@ Si le fichier `.proto` change : relancer `python scripts/generer_grpc.py <servic
 
 ## Tests
 
-- Tests unitaires de chaque service : `pytest -v` dans son dossier (211 tests au total :
-  REST 27, SOAP 49, gRPC 8, GraphQL 14, orchestrateur 34, gateway 79). Chaque service est testé seul :
+- Tests unitaires de chaque service : `pytest -v` dans son dossier (224 tests au total :
+  REST 39, SOAP 49, gRPC 8, GraphQL 15, orchestrateur 34, gateway 79). Chaque service est testé seul :
   les services qu'il appelle sont remplacés par des faux (sauf SOAP et gRPC, qui lancent leur vrai serveur).
 - Test de bout en bout (plateforme lancée) : `pip install -r tests/requirements.txt` puis
-  `pytest tests/test_e2e.py -v` (20 tests : santé, REST, SOAP via gateway, télémétrie,
+  `pytest tests/test_e2e.py -v` (21 tests : santé, REST, SOAP via gateway, télémétrie,
   contrôle d'accès, workflow complet, alerte réelle du capteur).
 
 ## Documentation technique (`docs/`)
@@ -183,3 +183,16 @@ vitaux 100 %, essentiels 85 %, intermédiaires 40 % ; plafond annuel des filièr
 de 450 DT + 225 DT par personne à charge (au plus 1 350 DT), pas de plafond en filière publique
 (simplification) ; APCI à 100 % hors plafond pour les seuls soins liés à l'affection ; dépassements
 d'honoraires jamais remboursés ; accord préalable (simulé) pour la chirurgie à partir de K 50.
+
+## Parcours patient et données personnelles
+
+- **Médecin de famille** (Dr. Nadia Belhaj, M05, médecine générale) déclaré pour chaque patient. En
+  **filière privée** (parcours coordonné : P002, P004), prendre rendez-vous chez un spécialiste exige une
+  orientation du médecin de famille datant de moins de 90 jours (`POST /orientations`) ; accès direct :
+  médecine générale, urgences, gynécologie, ophtalmologie, pédiatrie, dentaire.
+- **Dossier** : adresse complète, gouvernorat, personne à prévenir (transmise avec la demande
+  d'ambulance), allergies et groupe sanguin (GraphQL).
+- **Consentement** (loi 2004-63, art. 27 et 62 ; décret 2022-318) : télésurveillance et partage du
+  dossier, accordés ou retirés par le patient ; chaque décision est datée et gardée (`/patients/{id}/consentements`).
+- **Information et droit d'accès** (art. 31 et 32) : notice dans l'onglet « Mes droits et consentements »,
+  copie des données en JSON (`/patients/{id}/export`).

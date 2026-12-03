@@ -2,7 +2,7 @@
 "use strict";
 
 const ONGLETS = {
-  dossier: "Mon dossier", rdv: "Prendre rendez-vous", tableau: "Tableau de bord",
+  dossier: "Mon dossier", rdv: "Prendre rendez-vous", droits: "Mes droits et consentements", tableau: "Tableau de bord",
   telemetrie: "Télémétrie", cnam: "CNAM", workflow: "Workflow d'urgence", indicateurs: "Indicateurs", journal: "Journal d'accès", services: "Services",
 };
 let session = null;          // { access_token, role, username, patient_id }
@@ -112,8 +112,15 @@ async function chargerDossier() {
   const id = session.patient_id;
   remplir("profil", async () => {
     const p = await api(`/api/rest/patients/${id}`);
+    const c = p.contact_urgence;
+    const f = $("form-profil").elements;
+    for (const nom of ["telephone", "email", "adresse", "gouvernorat"]) f[nom].value = p[nom] ?? "";
+    f.contact_nom.value = c?.nom ?? ""; f.contact_lien.value = c?.lien ?? ""; f.contact_telephone.value = c?.telephone ?? "";
+    const famille = p.medecin_famille ? (await api(`/api/rest/medecins/${p.medecin_famille}`)).nom : "aucun";
     return `<p><b>${esc(p.prenom)} ${esc(p.nom)}</b> (${esc(p.id)}), né(e) le ${esc(p.date_naissance)}<br>
-            ${esc(p.telephone)} · ${esc(p.email)} · ${esc(p.adresse)}</p>`;
+            ${esc(p.telephone)} · ${esc(p.email)}<br>${esc(p.adresse)} (${esc(p.gouvernorat)})<br>
+            Personne à prévenir : ${c ? `${esc(c.nom)} (${esc(c.lien)}), ${esc(c.telephone)}` : "non renseignée"}<br>
+            Médecin de famille : ${esc(famille)}${p.parcours_coordonne ? " · parcours coordonné (filière privée)" : ""}</p>`;
   });
   remplir("ordonnances", async () => tableau(
     [["Date", (o) => esc(o.date)], ["Médecin", (o) => esc(o.medecin_id)], ["Médicaments", (o) => esc(o.medicaments.join(", "))]],
@@ -131,6 +138,54 @@ async function annulerRdv(id) {
   await api(`/api/rest/rendez-vous/${id}`, { method: "DELETE" });
   chargerDossier();
 }
+
+$("form-profil").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  const corps = Object.fromEntries(["telephone", "email", "adresse", "gouvernorat"].map((n) => [n, f.get(n)]));
+  if (f.get("contact_nom")) {
+    corps.contact_urgence = { nom: f.get("contact_nom"), lien: f.get("contact_lien"), telephone: f.get("contact_telephone") };
+  }
+  try {
+    await api(`/api/rest/patients/${session.patient_id}`, { method: "PUT", json: corps });
+    alert("Coordonnées enregistrées");
+    chargerDossier();
+  } catch (err) { alert(err.message); }
+});
+
+// ---------- Droits et consentements (loi 2004-63) ----------
+const CONSENTEMENTS = {
+  telesurveillance: "Télésurveillance de mes constantes par mes médecins (décret 2022-318)",
+  partage_dossier: "Partage de mon dossier avec les médecins que je consulte, en plus de mon médecin de famille",
+};
+
+async function chargerDroits() {
+  remplir("consentements", async () => {
+    const c = await api(`/api/rest/patients/${session.patient_id}/consentements`);
+    return tableau([["Consentement", (x) => esc(CONSENTEMENTS[x.type] ?? x.type)],
+                    ["Décision", (x) => badge(x.accorde ? "OK" : "REFUS")], ["Depuis le", (x) => date(x.date)],
+                    ["", (x) => `<button class="secondaire" onclick="deciderConsentement('${x.type}', ${!x.accorde})">${x.accorde ? "Retirer" : "Accorder"}</button>`]],
+                   c.actuels);
+  });
+}
+
+async function deciderConsentement(type, accorde) {
+  try {
+    await api(`/api/rest/patients/${session.patient_id}/consentements/${type}`, { method: "PUT", json: { accorde } });
+  } catch (e) { alert(e.message); }
+  chargerDroits();
+}
+
+$("export").addEventListener("click", async () => {
+  try {
+    const donnees = await api(`/api/rest/patients/${session.patient_id}/export`);
+    const lien = document.createElement("a");
+    lien.href = URL.createObjectURL(new Blob([JSON.stringify(donnees, null, 2)], { type: "application/json" }));
+    lien.download = `mes-donnees-${session.patient_id}.json`;
+    lien.click();
+    URL.revokeObjectURL(lien.href);
+  } catch (e) { alert(e.message); }
+});
 
 async function chargerCreneaux() {
   remplir("creneaux", async () => {
@@ -159,10 +214,12 @@ async function chargerTableau() {
             ${s.patientsParRisque.map((r) => `${esc(r.cle)} : ${r.nombre}`).join(" · ")}</p>`;
   });
   remplir("patients", async () => {
-    const { patients } = await graphql("{ patients { id nom prenom age service niveauRisque pathologies } }");
+    const { patients } = await graphql("{ patients { id nom prenom age service niveauRisque pathologies allergies groupeSanguin } }");
     return tableau([["Id", (p) => p.id], ["Patient", (p) => `${esc(p.prenom)} ${esc(p.nom)}`], ["Âge", (p) => p.age],
                     ["Service", (p) => esc(p.service)], ["Risque", (p) => badge(p.niveauRisque)],
-                    ["Pathologies", (p) => esc(p.pathologies.join(", "))]], patients);
+                    ["Pathologies", (p) => esc(p.pathologies.join(", "))],
+                    ["Allergies", (p) => (p.allergies.length ? badge("ATTENTION") + " " + esc(p.allergies.join(", ")) : "aucune")],
+                    ["Groupe", (p) => esc(p.groupeSanguin)]], patients);
   });
   remplir("fiches", async () => {
     const { fichesUrgence } = await graphql(`{ fichesUrgence { id workflowId patientId alerteMessage intervention
@@ -283,7 +340,7 @@ async function chargerServices() {
 }
 
 const CHARGEURS = {
-  dossier: chargerDossier, rdv: chargerCreneaux, tableau: chargerTableau, telemetrie: chargerTelemetrie,
+  dossier: chargerDossier, rdv: chargerCreneaux, droits: chargerDroits, tableau: chargerTableau, telemetrie: chargerTelemetrie,
   cnam: () => {}, workflow: chargerWorkflows, indicateurs: chargerIndicateurs, journal: chargerJournal, services: chargerServices,
 };
 

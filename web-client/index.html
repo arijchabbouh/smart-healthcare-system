@@ -33,15 +33,47 @@
 
     <!-- PATIENT -->
     <section data-onglet="dossier" data-roles="PATIENT">
-      <div class="carte"><h2>Mon profil</h2><div id="profil"></div></div>
+      <div class="carte"><h2>Mon profil</h2><div id="profil"></div>
+        <details><summary>Modifier mes coordonnées et la personne à prévenir</summary>
+          <form id="form-profil">
+            <label>Téléphone <input name="telephone"></label>
+            <label>Courriel <input name="email" type="email"></label>
+            <label>Adresse complète <input name="adresse"></label>
+            <label>Gouvernorat <input name="gouvernorat"></label>
+            <label>Personne à prévenir : nom <input name="contact_nom"></label>
+            <label>Lien <input name="contact_lien"></label>
+            <label>Téléphone <input name="contact_telephone"></label>
+            <button type="submit">Enregistrer</button>
+          </form>
+        </details>
+      </div>
       <div class="carte"><h2>Mes ordonnances</h2><div id="ordonnances"></div></div>
       <div class="carte"><h2>Mes rendez-vous</h2><div id="mes-rdv"></div></div>
+    </section>
+    <section data-onglet="droits" data-roles="PATIENT">
+      <div class="carte">
+        <h2>Information sur vos données <small>(loi organique 2004-63, art. 31)</small></h2>
+        <ul class="aide">
+          <li><b>Responsable du traitement</b> : la plateforme Smart Healthcare (projet universitaire).</li>
+          <li><b>Finalités</b> : suivi de votre santé, télésurveillance de vos constantes, prise en charge des urgences, remboursements CNAM.</li>
+          <li><b>Destinataires</b> : vos médecins (médecin de famille et médecins que vous consultez), le SAMU en cas d'urgence, la CNAM.
+            L'administrateur ne voit jamais votre dossier médical.</li>
+          <li><b>Durée de conservation</b> : le temps de votre suivi ; le journal des accès est conservé un an.</li>
+          <li><b>Vos droits</b> : accès et copie de vos données (bouton ci-dessous), rectification de vos coordonnées,
+            retrait de votre consentement à tout moment. Réclamation possible auprès de l'INPDP.</li>
+          <li>En cas d'urgence vitale, vos données peuvent être utilisées sans votre consentement (art. 14). Urgence : appelez le <b>190</b>.</li>
+        </ul>
+      </div>
+      <div class="carte"><h2>Mes consentements</h2><div id="consentements"></div></div>
+      <div class="carte"><h2>Copie de mes données</h2>
+        <button id="export">Télécharger mes données (JSON)</button></div>
     </section>
     <section data-onglet="rdv" data-roles="PATIENT">
       <div class="carte">
         <h2>Prendre rendez-vous</h2>
         <label>Spécialité
           <select id="specialite">
+            <option value="medecine_generale">Médecine générale (médecin de famille)</option>
             <option value="cardiologie">Cardiologie</option>
             <option value="pneumologie">Pneumologie</option>
             <option value="geriatrie">Gériatrie</option>

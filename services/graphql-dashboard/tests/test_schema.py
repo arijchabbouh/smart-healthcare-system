@@ -126,3 +126,8 @@ def test_en_tete_patients_consultes(client, gql):
     assert consultes(client, "{ statistiques { nombrePatients } }") is None
     gql(CREER, {"f": FICHE})
     assert consultes(client, "{ fichesUrgence { priseEnCharge } }") == "P001"
+
+
+def test_allergies_et_groupe_sanguin(gql):
+    p = gql('{ patient(id: "P003") { allergies groupeSanguin } }')["data"]["patient"]
+    assert p == {"allergies": ["Aspirine", "Iode"], "groupeSanguin": "B+"}

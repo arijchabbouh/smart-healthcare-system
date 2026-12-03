@@ -88,7 +88,7 @@ def test_chemin_avec_points_refuse(api, patient):
 def test_admin_des_nombres_rien_de_medical(api):
     admin = jeton(api, "admin", "admin123")
     stats = api.get("/api/admin/statistiques", headers=admin).json()
-    assert stats["medecins"] == 4 and all(isinstance(n, int) for n in stats.values())
+    assert stats["medecins"] == 5 and all(isinstance(n, int) for n in stats.values())
     for chemin in ("/api/rest/patients/P002", "/api/orchestrateur/workflows", "/api/telemetrie/alertes"):
         assert api.get(chemin, headers=admin).status_code == 403
     assert api.post("/api/graphql", headers=admin, json={"query": "{ patients { nom } }"}).status_code == 403
@@ -269,3 +269,17 @@ def test_consultation_urgente_jamais_le_lendemain(api, medecin):
     finally:
         for rdv_id in rdvs:  # libère les créneaux pour les autres tests
             api.delete(f"/api/rest/rendez-vous/{rdv_id}", headers=medecin)
+
+
+def test_dossier_patient_complet_et_consentement(api, patient):
+    p = api.get("/api/rest/patients/P001", headers=patient).json()
+    assert p["contact_urgence"]["lien"] == "épouse" and p["medecin_famille"] == "M05"
+    r = api.put("/api/rest/patients/P001/consentements/partage_dossier", headers=patient, json={"accorde": False})
+    assert r.status_code == 200
+    try:
+        export = api.get("/api/rest/patients/P001/export", headers=patient).json()
+        actuels = {c["type"]: c["accorde"] for c in export["consentements"]["actuels"]}
+        assert actuels["partage_dossier"] is False
+    finally:
+        api.put("/api/rest/patients/P001/consentements/partage_dossier", headers=patient, json={"accorde": True})
+    assert api.get("/api/rest/patients/P002/export", headers=patient).status_code == 403

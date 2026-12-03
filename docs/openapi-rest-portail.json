@@ -147,6 +147,201 @@
         }
       }
     },
+    "/patients/{patient_id}/orientations": {
+      "get": {
+        "tags": [
+          "Patients"
+        ],
+        "summary": "Lister Orientations",
+        "operationId": "lister_orientations_patients__patient_id__orientations_get",
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Patient Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Orientation"
+                  },
+                  "title": "Response Lister Orientations Patients  Patient Id  Orientations Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/patients/{patient_id}/consentements": {
+      "get": {
+        "tags": [
+          "Patients"
+        ],
+        "summary": "Lire Consentements",
+        "operationId": "lire_consentements_patients__patient_id__consentements_get",
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Patient Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Consentements"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/patients/{patient_id}/consentements/{type_consentement}": {
+      "put": {
+        "tags": [
+          "Patients"
+        ],
+        "summary": "Decider Consentement",
+        "description": "Accorder ou retirer un consentement : la décision est ajoutée à l'historique, rien n'est effacé.",
+        "operationId": "decider_consentement_patients__patient_id__consentements__type_consentement__put",
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Patient Id"
+            }
+          },
+          {
+            "name": "type_consentement",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "telesurveillance",
+                "partage_dossier"
+              ],
+              "type": "string",
+              "title": "Type Consentement"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentementUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Consentement"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/patients/{patient_id}/export": {
+      "get": {
+        "tags": [
+          "Patients"
+        ],
+        "summary": "Exporter",
+        "description": "Toutes les données du portail concernant le patient, dans un format lisible (JSON).",
+        "operationId": "exporter_patients__patient_id__export_get",
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Patient Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/medecins/{medecin_id}": {
       "get": {
         "tags": [
@@ -748,6 +943,48 @@
         }
       }
     },
+    "/orientations": {
+      "post": {
+        "tags": [
+          "Parcours coordonné"
+        ],
+        "summary": "Orienter",
+        "description": "Le médecin de famille oriente son patient vers un spécialiste (valable 90 jours).",
+        "operationId": "orienter_orientations_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrientationCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Orientation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "tags": [
@@ -771,6 +1008,103 @@
   },
   "components": {
     "schemas": {
+      "Consentement": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "telesurveillance",
+              "partage_dossier"
+            ],
+            "title": "Type"
+          },
+          "accorde": {
+            "type": "boolean",
+            "title": "Accorde"
+          },
+          "date": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Date"
+          },
+          "version_information": {
+            "type": "string",
+            "title": "Version Information"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "accorde",
+          "date",
+          "version_information"
+        ],
+        "title": "Consentement"
+      },
+      "ConsentementUpdate": {
+        "properties": {
+          "accorde": {
+            "type": "boolean",
+            "title": "Accorde"
+          }
+        },
+        "type": "object",
+        "required": [
+          "accorde"
+        ],
+        "title": "ConsentementUpdate"
+      },
+      "Consentements": {
+        "properties": {
+          "actuels": {
+            "items": {
+              "$ref": "#/components/schemas/Consentement"
+            },
+            "type": "array",
+            "title": "Actuels"
+          },
+          "historique": {
+            "items": {
+              "$ref": "#/components/schemas/Consentement"
+            },
+            "type": "array",
+            "title": "Historique"
+          }
+        },
+        "type": "object",
+        "required": [
+          "actuels",
+          "historique"
+        ],
+        "title": "Consentements"
+      },
+      "ContactUrgence": {
+        "properties": {
+          "nom": {
+            "type": "string",
+            "minLength": 2,
+            "title": "Nom"
+          },
+          "lien": {
+            "type": "string",
+            "minLength": 2,
+            "title": "Lien"
+          },
+          "telephone": {
+            "type": "string",
+            "minLength": 8,
+            "title": "Telephone"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nom",
+          "lien",
+          "telephone"
+        ],
+        "title": "ContactUrgence",
+        "description": "Personne à prévenir en cas d'urgence."
+      },
       "Creneau": {
         "properties": {
           "id": {
@@ -851,6 +1185,7 @@
           "specialite": {
             "type": "string",
             "enum": [
+              "medecine_generale",
               "cardiologie",
               "pneumologie",
               "geriatrie",
@@ -903,6 +1238,75 @@
         ],
         "title": "Ordonnance"
       },
+      "Orientation": {
+        "properties": {
+          "patient_id": {
+            "type": "string",
+            "title": "Patient Id"
+          },
+          "medecin_id": {
+            "type": "string",
+            "title": "Medecin Id"
+          },
+          "specialite": {
+            "type": "string",
+            "title": "Specialite"
+          },
+          "motif": {
+            "type": "string",
+            "minLength": 3,
+            "title": "Motif"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "date": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Date"
+          }
+        },
+        "type": "object",
+        "required": [
+          "patient_id",
+          "medecin_id",
+          "specialite",
+          "motif",
+          "id",
+          "date"
+        ],
+        "title": "Orientation"
+      },
+      "OrientationCreate": {
+        "properties": {
+          "patient_id": {
+            "type": "string",
+            "title": "Patient Id"
+          },
+          "medecin_id": {
+            "type": "string",
+            "title": "Medecin Id"
+          },
+          "specialite": {
+            "type": "string",
+            "title": "Specialite"
+          },
+          "motif": {
+            "type": "string",
+            "minLength": 3,
+            "title": "Motif"
+          }
+        },
+        "type": "object",
+        "required": [
+          "patient_id",
+          "medecin_id",
+          "specialite",
+          "motif"
+        ],
+        "title": "OrientationCreate"
+      },
       "Patient": {
         "properties": {
           "telephone": {
@@ -916,6 +1320,20 @@
           "adresse": {
             "type": "string",
             "title": "Adresse"
+          },
+          "gouvernorat": {
+            "type": "string",
+            "title": "Gouvernorat"
+          },
+          "contact_urgence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContactUrgence"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "id": {
             "type": "string",
@@ -932,6 +1350,22 @@
           "date_naissance": {
             "type": "string",
             "title": "Date Naissance"
+          },
+          "medecin_famille": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Medecin Famille"
+          },
+          "parcours_coordonne": {
+            "type": "boolean",
+            "title": "Parcours Coordonne",
+            "default": false
           }
         },
         "type": "object",
@@ -939,6 +1373,7 @@
           "telephone",
           "email",
           "adresse",
+          "gouvernorat",
           "id",
           "nom",
           "prenom",
@@ -973,13 +1408,35 @@
           "adresse": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "minLength": 5
               },
               {
                 "type": "null"
               }
             ],
             "title": "Adresse"
+          },
+          "gouvernorat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gouvernorat"
+          },
+          "contact_urgence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContactUrgence"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",

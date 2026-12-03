@@ -41,7 +41,9 @@ def declencher_urgence(demande: UrgenceCreate):
             premier_creneau_urgent()  # même réponse qu'en vrai, sans rien réserver
         details = "SIMULATION : aucune intervention réelle"
     elif demande.type == TypeUrgence.AMBULANCE:
-        details = f"{SAMU} : ambulance vers l'adresse du patient ({patient.adresse})"
+        contact = patient.contact_urgence
+        prevenir = f" ; personne à prévenir : {contact.nom} ({contact.lien}), {contact.telephone}" if contact else ""
+        details = f"{SAMU} : ambulance vers {patient.adresse} ({patient.gouvernorat}){prevenir}"
     elif demande.type == TypeUrgence.ORIENTATION_URGENCES:
         details = f"{SAMU} : orientation vers les urgences le jour même"
     else:

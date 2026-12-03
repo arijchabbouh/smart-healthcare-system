@@ -96,6 +96,8 @@ type Patient {
   service: String!
   pathologies: [String!]!
   niveauRisque: NiveauRisque!
+  allergies: [String!]!
+  groupeSanguin: String!
 
   """Traitement en cours"""
   traitementEnCours: [Medicament!]!

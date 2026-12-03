@@ -101,6 +101,8 @@ class Patient:
     service: str
     pathologies: list[str]
     niveau_risque: NiveauRisque
+    allergies: list[str]
+    groupe_sanguin: str
 
     @strawberry.field(description="Traitement en cours")
     def traitement_en_cours(self) -> list[Medicament]:
@@ -152,6 +154,7 @@ def patient_depuis(patient_id: str) -> Optional[Patient]:
     data.noter_consultation(patient_id)
     return Patient(id=patient_id, nom=d["nom"], prenom=d["prenom"], age=d["age"],
                    service=d["service"], pathologies=d["pathologies"],
+                   allergies=d["allergies"], groupe_sanguin=d["groupe_sanguin"],
                    niveau_risque=NiveauRisque(d["risque"]))
 
 
