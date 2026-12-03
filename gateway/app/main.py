@@ -148,9 +148,13 @@ class LigneJournal(BaseModel):
 
 @app.get("/api/admin/journal", tags=["Administration"], response_model=list[LigneJournal],
          dependencies=[Depends(administrateur)])
-def journal_acces(patient_id: str | None = None, identifiant: str | None = None,
+def journal_acces(request: Request, patient_id: str | None = None, identifiant: str | None = None,
                   limite: int = Query(100, ge=1, le=500)):
-    """Qui a accédé à quoi et quand, jamais le contenu médical. Lecture seule, plus récent d'abord."""
+    """Qui a accédé à quoi et quand, jamais le contenu médical. Lecture seule, plus récent d'abord.
+
+    Cette consultation est elle-même journalisée.
+    """
+    journal.noter_patients(request, patient_id)
     return journal.lire(patient_id, identifiant, limite)
 
 

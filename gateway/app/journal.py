@@ -4,6 +4,7 @@ Fichier JSON Lines en ajout seul : aucune route ne le modifie ni ne l'efface.
 On n'y écrit jamais de corps de requête, de paramètres, de jeton ni de mot de passe.
 """
 import json
+import logging
 import os
 import re
 import threading
@@ -15,6 +16,7 @@ from typing import Any, Optional
 from fastapi import Request
 
 FICHIER = Path(os.getenv("JOURNAL_FICHIER", "journal/acces.jsonl"))
+TAILLE_MAX = 5 * 1024 * 1024  # au-delà, le fichier est archivé et un nouveau commence
 RESSOURCES = {"rest", "soap", "graphql", "telemetrie", "orchestrateur"}
 REST_PUBLIQUES = {"medecins", "creneaux"}  # pas des données de santé
 ID_PATIENT = re.compile(r"P\d{3}")
@@ -33,8 +35,10 @@ def segments(chemin: str) -> list[str]:
 
 
 def concerne(chemin: str) -> bool:
-    """Tout /api/<ressource> est journalisé, sauf les médecins et les créneaux."""
+    """Tout /api/<ressource> est journalisé, sauf les médecins et les créneaux. Le journal aussi."""
     s = segments(chemin)
+    if s[:3] == ["api", "admin", "journal"]:
+        return True
     if len(s) < 2 or s[0] != "api" or s[1] not in RESSOURCES:
         return False
     publique = s[1] == "rest" and len(s) > 2 and s[2] in REST_PUBLIQUES and ".." not in s
@@ -66,7 +70,31 @@ def noter_patient_du_chemin(request: Request) -> None:
         noter_patients(request, *s[2:3])
 
 
-# ---------- Écriture et lecture ----------
+# ---------- Écriture, rotation et lecture ----------
+def archives() -> list[Path]:
+    """Les fichiers archivés, du plus ancien au plus récent (acces-20261129.jsonl, puis …-2.jsonl)."""
+    motif = re.compile(re.escape(FICHIER.stem) + r"-(\d{8})(?:-(\d+))?" + re.escape(FICHIER.suffix))
+    trouvees = []
+    for f in FICHIER.parent.iterdir():
+        m = motif.fullmatch(f.name)
+        if m:
+            trouvees.append((m[1], int(m[2] or 1), f))
+    return [f for _, _, f in sorted(trouvees)]
+
+
+def _archiver() -> None:
+    """Renomme le fichier trop gros. Une archive existante n'est jamais écrasée."""
+    base = f"{FICHIER.stem}-{datetime.now(timezone.utc):%Y%m%d}"
+    numero, cible = 1, FICHIER.with_name(base + FICHIER.suffix)
+    while cible.exists():
+        numero += 1
+        cible = FICHIER.with_name(f"{base}-{numero}{FICHIER.suffix}")
+    try:
+        FICHIER.rename(cible)
+    except OSError:  # on continue dans le même fichier, nouvel essai à la prochaine ligne
+        logging.exception("Archivage du journal impossible")
+
+
 def ecrire(request: Request, code: int) -> None:
     utilisateur = getattr(request.state, "utilisateur", None) or {}
     noter_patient_du_chemin(request)
@@ -76,22 +104,35 @@ def ecrire(request: Request, code: int) -> None:
              "patients": sorted(request.state.patients), "code": code,
              "request_id": request.state.request_id}
     texte = json.dumps(ligne, ensure_ascii=True) + "\n"  # les retours à la ligne sont échappés
-    with _verrou, FICHIER.open("a", encoding="utf-8") as f:
-        f.write(texte)
+    with _verrou:
+        if FICHIER.exists() and FICHIER.stat().st_size >= TAILLE_MAX:
+            _archiver()
+        with FICHIER.open("a", encoding="utf-8") as f:
+            f.write(texte)
 
 
 def lire(patient_id: Optional[str], identifiant: Optional[str], limite: int) -> list[dict]:
-    """Les dernières lignes qui correspondent, de la plus récente à la plus ancienne."""
-    trouvees: deque = deque(maxlen=limite)
-    with FICHIER.open(encoding="utf-8") as f:
-        for texte in f:
-            try:
-                ligne = json.loads(texte)
-            except ValueError:  # ligne coupée par un arrêt brutal
-                continue
-            if patient_id and patient_id not in ligne["patients"]:
-                continue
-            if identifiant and ligne["identifiant"] != identifiant:
-                continue
-            trouvees.append(ligne)
-    return list(trouvees)[::-1]
+    """Les dernières lignes qui correspondent (archives comprises), de la plus récente à la plus ancienne."""
+    with _verrou:  # pas de rotation entre la liste et l'ouverture des fichiers
+        courant = [FICHIER] if FICHIER.exists() else []  # absent juste après une rotation ratée
+        fichiers = [f.open(encoding="utf-8") for f in (archives() + courant)[::-1]]
+    resultat: list[dict] = []
+    for f in fichiers:
+        with f:
+            if len(resultat) < limite:
+                trouvees = deque(_filtrer(f, patient_id, identifiant), maxlen=limite - len(resultat))
+                resultat += list(trouvees)[::-1]
+    return resultat
+
+
+def _filtrer(textes, patient_id: Optional[str], identifiant: Optional[str]):
+    for texte in textes:
+        try:
+            ligne = json.loads(texte)
+        except ValueError:  # ligne coupée par un arrêt brutal
+            continue
+        if patient_id and patient_id not in ligne["patients"]:
+            continue
+        if identifiant and ligne["identifiant"] != identifiant:
+            continue
+        yield ligne

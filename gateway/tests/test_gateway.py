@@ -3,6 +3,7 @@ import pathlib
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 
 import bcrypt
 import httpx
@@ -270,7 +271,7 @@ def test_demarrage_refuse_sans_secret(nom, valeur):
 def lignes_du_journal(client, entetes, **filtres):
     r = client.get("/api/admin/journal", params=filtres, headers=entetes("admin"))
     assert r.status_code == 200
-    return r.json()
+    return [l for l in r.json() if l["chemin"] != "/api/admin/journal"]  # sans les consultations
 
 
 def test_journal_enregistre_l_acces(client, entetes):
@@ -357,7 +358,8 @@ def test_journal_filtres_et_ordre(client, entetes):
     assert qui(patient_id="P001") == [("P001", "P001"), ("medecin", "P001")]
     assert qui(identifiant="medecin") == [("medecin", "P002"), ("medecin", "P001")]
     assert qui(patient_id="P002", identifiant="P001") == []
-    assert qui(limite=1) == [("P001", "P001")]
+    r = client.get("/api/admin/journal", params={"identifiant": "medecin", "limite": 1}, headers=entetes("admin"))
+    assert [l["patients"] for l in r.json()] == [["P002"]]
     assert client.get("/api/admin/journal?limite=0", headers=entetes("admin")).status_code == 422
 
 
@@ -369,6 +371,55 @@ def test_journal_reserve_a_l_admin_et_en_lecture_seule(client, entetes):
     for methode in ("POST", "PUT", "PATCH", "DELETE"):
         assert client.request(methode, "/api/admin/journal", headers=entetes("admin")).status_code == 405
     assert len(lignes_du_journal(client, entetes)) == 1
+
+
+def test_consultation_du_journal_journalisee(client, entetes):
+    client.get("/api/admin/journal?patient_id=P002", headers=entetes("admin"))
+    client.get("/api/admin/journal", headers=entetes("medecin"))     # refus
+    client.delete("/api/admin/journal", headers=entetes("admin"))    # impossible
+    lignes = client.get("/api/admin/journal", headers=entetes("admin")).json()[::-1]
+    assert [(l["identifiant"], l["methode"], l["patients"], l["code"]) for l in lignes] == [
+        ("admin", "GET", ["P002"], 200), ("medecin", "GET", [], 403), (None, "DELETE", [], 405)]
+
+
+def test_rotation_au_dela_de_la_taille_max(client, entetes, monkeypatch):
+    monkeypatch.setattr(journal, "TAILLE_MAX", 1)  # une ligne par fichier
+    entete, admin = entetes("medecin"), entetes("admin")
+    for pid in ("P001", "P002", "P003", "P004"):
+        client.get(f"/api/rest/patients/{pid}", headers=entete)
+    jour = datetime.now(timezone.utc).strftime("%Y%m%d")
+    assert [f.name for f in journal.archives()] == [  # aucune archive écrasée
+        f"acces-{jour}.jsonl", f"acces-{jour}-2.jsonl", f"acces-{jour}-3.jsonl"]
+    monkeypatch.setattr(journal, "TAILLE_MAX", 5 * 1024 * 1024)
+    r = client.get("/api/admin/journal", headers=admin)  # les archives restent lisibles
+    assert [l["patients"] for l in r.json()] == [["P004"], ["P003"], ["P002"], ["P001"]]
+    r = client.get("/api/admin/journal?limite=2&identifiant=medecin", headers=admin)
+    assert [l["patients"] for l in r.json()] == [["P004"], ["P003"]]
+
+
+def test_archives_triees_par_numero(client):
+    for nom in ("acces-20261129-10.jsonl", "acces-20261129-2.jsonl", "acces-20261129.jsonl",
+                "acces-20261128-3.jsonl", "autre-20261129.jsonl"):
+        (journal.FICHIER.parent / nom).touch()
+    assert [f.name for f in journal.archives()] == [
+        "acces-20261128-3.jsonl", "acces-20261129.jsonl", "acces-20261129-2.jsonl", "acces-20261129-10.jsonl"]
+
+
+def test_pas_de_rotation_sous_5_mo(client, entetes):
+    assert journal.TAILLE_MAX == 5 * 1024 * 1024
+    for _ in range(3):
+        client.get("/api/rest/patients/P001", headers=entetes("medecin"))
+    assert journal.archives() == []
+
+
+def test_archivage_impossible_on_continue(client, entetes, monkeypatch):
+    def panne(self, cible):
+        raise OSError("renommage refusé")
+    entete = entetes("medecin")
+    monkeypatch.setattr(journal, "TAILLE_MAX", 1)
+    monkeypatch.setattr(pathlib.Path, "rename", panne)
+    assert [client.get("/api/rest/patients/P001", headers=entete).status_code for _ in range(2)] == [200, 200]
+    assert len(journal.FICHIER.read_text(encoding="utf-8").splitlines()) == 2
 
 
 def test_journal_indisponible_503_sans_donnees(client, entetes, monkeypatch):

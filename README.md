@@ -113,7 +113,9 @@ Comptes de démonstration : `medecin` / `medecin123`, `admin` / `admin123`,
 **Journal d'accès** : chaque requête vers des données de santé (réussie ou refusée) est ajoutée à un fichier
 JSON Lines du volume Docker `journal-acces` : date, identifiant, rôle, méthode, chemin, patients, code,
 X-Request-ID. Jamais de corps, de paramètre, de jeton ni de mot de passe. Si le journal ne peut pas être
-écrit, la gateway répond 503 sans donner les données. (`docker compose down -v` efface le volume.)
+écrit, la gateway répond 503 sans donner les données. La consultation du journal est elle-même
+journalisée. Au-delà de 5 Mo, le fichier est archivé (`acces-AAAAMMJJ.jsonl`) et reste lisible par l'admin.
+(`docker compose down -v` efface le volume.)
 
 Codes d'erreur : 400 chemin invalide (`..`), 401 sans jeton ou jeton invalide, 403 rôle non autorisé,
 429 après 5 échecs de connexion en 5 minutes pour un identifiant (bloqué 5 minutes), 503 service arrêté.
@@ -153,8 +155,8 @@ Si le fichier `.proto` change : relancer `python scripts/generer_grpc.py <servic
 
 ## Tests
 
-- Tests unitaires de chaque service : `pytest -v` dans son dossier (169 tests au total :
-  REST 21, SOAP 23, gRPC 8, GraphQL 14, orchestrateur 30, gateway 73). Chaque service est testé seul :
+- Tests unitaires de chaque service : `pytest -v` dans son dossier (174 tests au total :
+  REST 21, SOAP 23, gRPC 8, GraphQL 14, orchestrateur 30, gateway 78). Chaque service est testé seul :
   les services qu'il appelle sont remplacés par des faux (sauf SOAP et gRPC, qui lancent leur vrai serveur).
 - Test de bout en bout (plateforme lancée) : `pip install -r tests/requirements.txt` puis
   `pytest tests/test_e2e.py -v` (18 tests : santé, REST, SOAP via gateway, télémétrie,

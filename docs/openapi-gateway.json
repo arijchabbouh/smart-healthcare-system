@@ -142,7 +142,7 @@
           "Administration"
         ],
         "summary": "Journal Acces",
-        "description": "Qui a accédé à quoi et quand, jamais le contenu médical. Lecture seule, plus récent d'abord.",
+        "description": "Qui a accédé à quoi et quand, jamais le contenu médical. Lecture seule, plus récent d'abord.\n\nCette consultation est elle-même journalisée.",
         "operationId": "journal_acces_api_admin_journal_get",
         "security": [
           {
